@@ -18,6 +18,11 @@ public class SaveCommand<C extends Config<C>> extends CommonExecutor {
   @Override
   public void executeForPlayer() {
     configManager.findConfig(argS(0)).ifPresent(config -> {
+      if (!configManager.canSave(config)) {
+        sender.sendMessage(l10n.get("config.command.save.readOnly", config.name()));
+        return;
+      }
+
       configManager.save(config);
       sender.sendMessage(l10n.get("config.command.executed"));
     });

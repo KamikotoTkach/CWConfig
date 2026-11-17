@@ -3,18 +3,23 @@ package ru.cwcode.tkach.config.base.manager;
 import org.jetbrains.annotations.NotNull;
 import ru.cwcode.commands.api.Sender;
 import ru.cwcode.tkach.config.Utils;
+import ru.cwcode.tkach.config.annotation.ReadOnly;
 import ru.cwcode.tkach.config.annotation.Reloadable;
 import ru.cwcode.tkach.config.base.Config;
 import ru.cwcode.tkach.config.base.ConfigPersistOptions;
 import ru.cwcode.tkach.config.base.ConfigPlatform;
+import ru.cwcode.tkach.config.base.data.ConfigLoadState;
+import ru.cwcode.tkach.config.base.data.ConfigLoadStatus;
+import ru.cwcode.tkach.config.base.data.LoadedText;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -35,6 +40,7 @@ public abstract class ConfigManager<C extends Config<C>> {
   protected final ConfigCreator<C> creator; //null -> init
   
   protected HashMap<String, C> configs = new HashMap<>();
+  private final Map<String, ConfigLoadState> loadStates = new ConcurrentHashMap<>();
   
   public ConfigManager(ConfigPlatform configPlatform,
                        ConfigLoader<C> loader,
@@ -88,36 +94,41 @@ public abstract class ConfigManager<C extends Config<C>> {
   }
   
   public <V extends C> V load(String name, Class<V> configClass, ConfigPersistOptions options) {
-    AtomicBoolean shouldSave = new AtomicBoolean(false);
-    
     Optional<V> config;
-    Optional<String> data = loader.load(name, options);
-    
+    Optional<LoadedText> data = loader.loadText(name, options);
+    ConfigLoadStatus status;
+    ConfigMapper.MappingException error = null;
+    Path backup = null;
+    boolean environmentSubstituted = data.map(text -> Utils.containsResolvedEnvironmentPlaceholder(text.raw())).orElse(false);
+
     if (data.isEmpty()) {
+      status = ConfigLoadStatus.CREATED;
       config = creator.create(name, configClass, options);
     } else {
-      ConfigMapper<C>.MappingResult<V> res = data.map(x -> mapper.map(x, configClass, options))
-                                                 .orElseThrow();
-      
+      ConfigMapper<C>.MappingResult<V> res = mapper.map(data.get().processed(), configClass, options);
+
       if (res.getConfig().isEmpty()) {
-        shouldSave.set(true);
-        
-        backupConfigFile(name, options, res.getException().orElse(null));
-        
+        status = ConfigLoadStatus.FALLBACK;
+        error = res.getException().orElse(null);
+        backup = backup(name, options, error);
+
         config = creator.create(name, configClass, options);
       } else {
+        status = ConfigLoadStatus.READ;
         config = res.getConfig();
       }
     }
-    
+
+    ConfigMapper.MappingException finalError = error;
+    Path finalBackup = backup;
     config.ifPresentOrElse(c -> {
-      updateConfig(name, c);
-      
+      install(name, c, status, finalError, finalBackup, environmentSubstituted);
+
       if (!options.isSilent() && options.isLogProgress()) {
         platform.info(l10n.get("config.manager.loaded", name));
       }
-      
-      if (shouldSave.get()) {
+
+      if (status == ConfigLoadStatus.FALLBACK && canSave(c)) {
         save(c, options);
       }
     }, () -> {
@@ -135,6 +146,16 @@ public abstract class ConfigManager<C extends Config<C>> {
    * Replacing an existing instance notifies {@link #addReplaceListener replace listeners}.
    */
   public <V extends C> void updateConfig(String name, V instance) {
+    boolean environmentSubstituted = findLoadState(name).map(ConfigLoadState::environmentSubstituted).orElse(false);
+    install(name, instance, ConfigLoadStatus.READ, null, null, environmentSubstituted);
+  }
+
+  private void install(String name,
+                       C instance,
+                       ConfigLoadStatus status,
+                       ConfigMapper.MappingException error,
+                       Path backup,
+                       boolean environmentSubstituted) {
     C previous = configs.put(name, instance);
     if (previous != null) previous.onUnload();
 
@@ -143,9 +164,55 @@ public abstract class ConfigManager<C extends Config<C>> {
 
     instance.onLoad();
 
+    List<String> problems = validate(instance);
+    loadStates.put(name, new ConfigLoadState(name, status, error, backup, problems, environmentSubstituted, Instant.now()));
+
     if (previous != null && previous != instance) {
       notifyReplaced(previous, instance);
     }
+  }
+
+  private List<String> validate(C instance) {
+    List<String> problems = new ArrayList<>();
+    try {
+      instance.validate(problems);
+    } catch (Exception e) {
+      problems.add("validate() failed: " + e);
+      platform.warning("Validation of config " + instance.name() + " failed", e);
+    }
+
+    if (!problems.isEmpty()) {
+      StringBuilder block = new StringBuilder("Config ").append(instance.name())
+                                                        .append(" loaded with ")
+                                                        .append(problems.size())
+                                                        .append(" problem(s):");
+      problems.forEach(problem -> block.append("\n - ").append(problem));
+      platform.warning(block.toString());
+    }
+
+    return problems;
+  }
+
+  public Optional<ConfigLoadState> findLoadState(String name) {
+    return Optional.ofNullable(loadStates.get(name));
+  }
+
+  /** Load states of every config of this manager, for health checks. */
+  public Collection<ConfigLoadState> getLoadStates() {
+    return Collections.unmodifiableCollection(loadStates.values());
+  }
+
+  /**
+   * {@link ReadOnly} classes and configs whose file had resolved {@code ${ENV}} placeholders are
+   * never written over an existing file; writing the defaults of a missing file is allowed.
+   */
+  public boolean isReadOnly(C config) {
+    return config.getClass().isAnnotationPresent(ReadOnly.class)
+           || findLoadState(config.name()).map(ConfigLoadState::environmentSubstituted).orElse(false);
+  }
+
+  public boolean canSave(C config) {
+    return !isReadOnly(config) || !Files.exists(getPath(config.name()));
   }
 
   public void addReplaceListener(ConfigReplaceListener<? super C> listener) {
@@ -171,6 +238,10 @@ public abstract class ConfigManager<C extends Config<C>> {
    * of a broken file as one more config.
    */
   public void backupConfigFile(String name, ConfigPersistOptions options, ConfigMapper.MappingException mappingException) {
+    backup(name, options, mappingException);
+  }
+
+  private Path backup(String name, ConfigPersistOptions options, ConfigMapper.MappingException mappingException) {
     Path original = getPath(name);
     String timestamp = new Timestamp(System.currentTimeMillis()).toString().replace(":", "-");
     Path backup = getBackupFolder().resolve(name + " " + timestamp + ".yml");
@@ -184,6 +255,7 @@ public abstract class ConfigManager<C extends Config<C>> {
     if (mappingException != null && mappingException.line() > 0) {
       Utils.appendTextToLine(backup, mappingException.line(), " # !!!WRONG!!! Column %s: %s".formatted(mappingException.column(), mappingException.message()).replace('\n',' '));
     }
+    return backup;
   }
   
   public <V extends C> void save(V config) {
@@ -196,7 +268,14 @@ public abstract class ConfigManager<C extends Config<C>> {
   
   public void save(C config, ConfigPersistOptions options) {
     if (config == null) return;
-    
+
+    if (!canSave(config)) {
+      if (!options.isSilent()) {
+        platform.warning(l10n.get("config.manager.readOnly", config.name()));
+      }
+      return;
+    }
+
     mapper.map(config, options)
           .ifPresentOrElse(data -> {
             persister.persist(config, data, getPath(config.name()), options);
@@ -259,7 +338,7 @@ public abstract class ConfigManager<C extends Config<C>> {
     }
     
     configs.values().forEach(config -> {
-      if (config.saveAllEnabled()) save(config, options);
+      if (config.saveAllEnabled() && canSave(config)) save(config, options);
     });
   }
   

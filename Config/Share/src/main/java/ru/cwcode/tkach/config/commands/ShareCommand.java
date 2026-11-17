@@ -6,6 +6,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import ru.cwcode.commands.executor.CommonExecutor;
 import ru.cwcode.cwutils.files.PastesDevClient;
 import ru.cwcode.tkach.config.base.Config;
+import ru.cwcode.tkach.config.base.data.ConfigLoadState;
 import ru.cwcode.tkach.config.base.manager.ConfigManager;
 
 import java.io.IOException;
@@ -23,6 +24,14 @@ public class ShareCommand<C extends Config<C>> extends CommonExecutor {
   @Override
   public void executeForPlayer() {
     configManager.findConfig(argS(0)).ifPresent(config -> {
+      boolean holdsEnvironmentValues = configManager.findLoadState(config.name())
+                                                    .map(ConfigLoadState::environmentSubstituted)
+                                                    .orElse(false);
+      if (holdsEnvironmentValues) {
+        sender.sendMessage(l10n.get("config.command.share.environment", config.name()));
+        return;
+      }
+
       sender.sendMessage(l10n.get("config.command.share.uploading", config.name()));
       
       CompletableFuture.supplyAsync(() -> {

@@ -64,7 +64,11 @@ public class ConfigEditorService {
       if (context == null) {
         return UpdateResult.error(404, "Config not found");
       }
-      
+
+      if (context.manager().isReadOnly(context.config())) {
+        return UpdateResult.error(403, "Config is read-only or holds ${ENV} values: edit its file instead");
+      }
+
       YmlConfig newConfig = adapters.get(format).parse(context.manager(), context.config(), body);
 
       CompletableFuture<Void> replaced = new CompletableFuture<>();

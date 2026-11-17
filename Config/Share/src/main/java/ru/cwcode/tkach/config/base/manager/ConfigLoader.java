@@ -3,6 +3,7 @@ package ru.cwcode.tkach.config.base.manager;
 import ru.cwcode.tkach.config.Utils;
 import ru.cwcode.tkach.config.base.Config;
 import ru.cwcode.tkach.config.base.ConfigPersistOptions;
+import ru.cwcode.tkach.config.base.data.LoadedText;
 
 import java.nio.file.Path;
 import java.util.Optional;
@@ -18,6 +19,10 @@ public class ConfigLoader<C extends Config<C>> {
   }
   
   public Optional<String> load(String name, ConfigPersistOptions options) {
+    return loadText(name, options).map(LoadedText::processed);
+  }
+
+  public Optional<LoadedText> loadText(String name, ConfigPersistOptions options) {
     if (!options.isSilent() && options.isLogProgress()) {
       configManager.platform.info(l10n.get("config.loader.loading", name));
     }
@@ -38,7 +43,7 @@ public class ConfigLoader<C extends Config<C>> {
       configManager.platform.info(l10n.get("config.loader.loaded", name));
     }
     
-    return Optional.of(preprocessor.preprocess(str));
+    return Optional.of(new LoadedText(str, preprocessor.preprocess(str)));
   }
   
   public void addPreprocessor(ConfigLoader.Preprocessor preprocessor) {

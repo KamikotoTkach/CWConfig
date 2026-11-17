@@ -107,6 +107,16 @@ public class Utils {
     }
   }
   
+  public static boolean containsResolvedEnvironmentPlaceholder(String input) {
+    if (input == null) return false;
+
+    Matcher matcher = PLACEHOLDER_PATTERN.matcher(input);
+    while (matcher.find()) {
+      if (System.getenv(matcher.group(1)) != null) return true;
+    }
+    return false;
+  }
+
   public static ConfigLoader.Preprocessor getEnvironmentReplacerPreprocessor() {
     return (input) -> {
       if (input == null || input.isEmpty()) {
@@ -120,7 +130,7 @@ public class Utils {
         String envKey = matcher.group(1);
         String envValue = System.getenv(envKey);
         
-        matcher.appendReplacement(result, envValue != null ? Matcher.quoteReplacement(envValue) : matcher.group(0));
+        matcher.appendReplacement(result, Matcher.quoteReplacement(envValue != null ? envValue : matcher.group(0)));
       }
       
       matcher.appendTail(result);
