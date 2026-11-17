@@ -41,10 +41,10 @@ public class FetchCommand<C extends Config<C>> extends CommonExecutor {
         } else {
           Class<C> configType = (Class<C>) config.getClass();
           var mappedConfig = configManager.mapper().map(content, configType, ConfigPersistOptions.DEFAULT);
-          mappedConfig.getConfig().ifPresentOrElse(c -> {
+          mappedConfig.getConfig().ifPresentOrElse(c -> configManager.platform().runSync(() -> {
             configManager.updateConfig(config.name(), c);
             sender.sendMessage(Component.text(l10n.get("config.command.fetch.success", config.name()), this.command.getColorScheme().main()));
-          }, () -> {
+          }), () -> {
             sender.sendMessage(l10n.get("config.command.fetch.mapping.failed", config.name()));
           });
         }

@@ -22,6 +22,11 @@ public class WebEditor {
     this.pluginsRoot = pluginsRoot;
   }
   
+  /**
+   * @deprecated web editor edits go through {@code ConfigManager.updateConfig}; subscribe with
+   * {@code ConfigManager.addReplaceListener}, which also covers reload and fetch.
+   */
+  @Deprecated
   public void addReloadListener(BiConsumer<YmlConfig, YmlConfig> action) {
     reloadListeners.add(action);
   }

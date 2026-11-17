@@ -15,6 +15,11 @@ public class ReloadCommands {
     return get(configManager, c -> {});
   }
   
+  /**
+   * @deprecated the consumer only sees {@code config reload}; subscribe with
+   * {@link ConfigManager#addReplaceListener}, which also covers the web editor and {@code fetch}.
+   */
+  @Deprecated
   public static <C extends Config<C>> Command get(ConfigManager<C> configManager, Consumer<C> reloadedConfigConsumer) {
     return new Command("config")
        .subCommands(

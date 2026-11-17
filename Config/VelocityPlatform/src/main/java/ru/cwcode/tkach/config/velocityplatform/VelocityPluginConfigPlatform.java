@@ -39,6 +39,11 @@ public class VelocityPluginConfigPlatform implements ConfigPlatform {
   public void warning(String message) {
     logger.warn(message);
   }
+
+  @Override
+  public void warning(String message, Throwable throwable) {
+    logger.warn(message, throwable);
+  }
   
   @Override
   public void runAsync(Runnable runnable) {

@@ -100,8 +100,10 @@ public class Utils {
   
   public static void copy(Path original, Path backup) {
     try {
+      createParentDirs(backup.toFile());
       Files.copy(original, backup, StandardCopyOption.REPLACE_EXISTING);
     } catch (IOException e) {
+      Logger.getAnonymousLogger().warning("Cannot copy %s to %s: %s".formatted(original, backup, e));
     }
   }
   

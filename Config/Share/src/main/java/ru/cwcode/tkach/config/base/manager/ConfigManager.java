@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -22,7 +23,10 @@ import static ru.cwcode.tkach.config.server.ServerPlatform.l10n;
 
 public abstract class ConfigManager<C extends Config<C>> {
   public final static Map<String, ConfigManager<? extends Config<?>>> managers = new ConcurrentHashMap<>();
-  
+  public static final String BACKUP_FOLDER = "backups";
+
+  private final List<ConfigReplaceListener<? super C>> replaceListeners = new CopyOnWriteArrayList<>();
+
   protected final ConfigPlatform platform;
   
   protected final ConfigLoader<C> loader; //file->str
@@ -126,23 +130,50 @@ public abstract class ConfigManager<C extends Config<C>> {
     return config.orElse(null);
   }
   
+  /**
+   * The single path that puts an instance under a name: first load, reload, web editor, fetch.
+   * Replacing an existing instance notifies {@link #addReplaceListener replace listeners}.
+   */
   public <V extends C> void updateConfig(String name, V instance) {
     C previous = configs.put(name, instance);
     if (previous != null) previous.onUnload();
-    
+
     instance.setName(name);
     instance.setManager(this);
-    
+
     instance.onLoad();
+
+    if (previous != null && previous != instance) {
+      notifyReplaced(previous, instance);
+    }
   }
-  
+
+  public void addReplaceListener(ConfigReplaceListener<? super C> listener) {
+    replaceListeners.add(listener);
+  }
+
+  private void notifyReplaced(C previous, C current) {
+    for (ConfigReplaceListener<? super C> listener : replaceListeners) {
+      try {
+        listener.onReplace(previous, current);
+      } catch (Exception e) {
+        platform.warning("Config replace listener failed for " + current.name(), e);
+      }
+    }
+  }
+
   public void backupConfigFile(String name, Consumer<ConfigPersistOptions> options) {
     backupConfigFile(name, loadOptions(options), null);
   }
-  
+
+  /**
+   * Backups live in {@value #BACKUP_FOLDER}/ so folder scanners (config groups) never load a copy
+   * of a broken file as one more config.
+   */
   public void backupConfigFile(String name, ConfigPersistOptions options, ConfigMapper.MappingException mappingException) {
     Path original = getPath(name);
-    Path backup = getPath(name + " " + new Timestamp(System.currentTimeMillis()).toString().replace(":", "-"));
+    String timestamp = new Timestamp(System.currentTimeMillis()).toString().replace(":", "-");
+    Path backup = getBackupFolder().resolve(name + " " + timestamp + ".yml");
     
     if (!options.isSilent()) {
       platform.warning(l10n.get("config.manager.backup", name, backup));
@@ -234,6 +265,10 @@ public abstract class ConfigManager<C extends Config<C>> {
   
   public Path getPath(String name) {
     return platform.dataFolder().resolve(name + ".yml");
+  }
+
+  public Path getBackupFolder() {
+    return platform.dataFolder().resolve(BACKUP_FOLDER);
   }
   
   public <V extends C> String toString(V config) {

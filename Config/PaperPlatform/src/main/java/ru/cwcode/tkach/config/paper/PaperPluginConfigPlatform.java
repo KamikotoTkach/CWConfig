@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
 
 public class PaperPluginConfigPlatform implements ConfigPlatform {
   JavaPlugin plugin;
@@ -97,10 +98,24 @@ public class PaperPluginConfigPlatform implements ConfigPlatform {
   public void warning(String message) {
     plugin.getLogger().warning(message);
   }
-  
+
+  @Override
+  public void warning(String message, Throwable throwable) {
+    plugin.getLogger().log(Level.WARNING, message, throwable);
+  }
+
   @Override
   public void runAsync(Runnable runnable) {
     plugin.getServer().getScheduler().runTaskAsynchronously(plugin, runnable);
+  }
+
+  @Override
+  public void runSync(Runnable runnable) {
+    if (Bukkit.isPrimaryThread()) {
+      runnable.run();
+    } else {
+      plugin.getServer().getScheduler().runTask(plugin, runnable);
+    }
   }
   
   @Override

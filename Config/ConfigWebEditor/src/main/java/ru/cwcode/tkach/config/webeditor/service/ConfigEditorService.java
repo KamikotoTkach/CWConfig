@@ -15,9 +15,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
 public class ConfigEditorService {
+  private static final int REPLACE_TIMEOUT_SECONDS = 30;
+
   private final List<BiConsumer<YmlConfig, YmlConfig>> reloadListeners;
   private final MapperFactory mapperFactory = new MapperFactory();
   private final SchemaService schemaService = new SchemaService();
@@ -61,17 +66,32 @@ public class ConfigEditorService {
       }
       
       YmlConfig newConfig = adapters.get(format).parse(context.manager(), context.config(), body);
-      
-      context.manager().updateConfig(name, newConfig);
-      for (BiConsumer<YmlConfig, YmlConfig> listener : reloadListeners) {
-        listener.accept(context.config(), newConfig);
-      }
-      newConfig.save();
-      
+
+      CompletableFuture<Void> replaced = new CompletableFuture<>();
+      context.manager().platform().runSync(() -> {
+        try {
+          context.manager().updateConfig(name, newConfig);
+          for (BiConsumer<YmlConfig, YmlConfig> listener : reloadListeners) {
+            listener.accept(context.config(), newConfig);
+          }
+          newConfig.save();
+          replaced.complete(null);
+        } catch (Throwable t) {
+          replaced.completeExceptionally(t);
+        }
+      });
+      replaced.get(REPLACE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
       return UpdateResult.ok();
+    } catch (ExecutionException e) {
+      return error(e.getCause());
     } catch (Exception e) {
-      return UpdateResult.error(500, e.getMessage() == null ? "Config update failed" : e.getMessage());
+      return error(e);
     }
+  }
+
+  private static UpdateResult error(Throwable e) {
+    return UpdateResult.error(500, e.getMessage() == null ? "Config update failed" : e.getMessage());
   }
   
   private YmlConfigContext findYmlConfig(String namespace, String name) {
