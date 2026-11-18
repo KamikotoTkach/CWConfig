@@ -15,4 +15,9 @@ public class ItemStackPlaceholderType implements PlaceholderType<Template> {
   public Template convert(String key, Object value) {
     return Template.of(key, (ItemStackUtils.getDisplayNameWithoutBrackets((ItemStack) value)));
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return ItemStack.class;
+  }
 }

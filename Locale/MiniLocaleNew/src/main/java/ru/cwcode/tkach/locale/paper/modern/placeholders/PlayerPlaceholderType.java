@@ -20,4 +20,9 @@ public class PlayerPlaceholderType implements PlaceholderType<TagResolver> {
     
     return TagResolver.resolver(key.toLowerCase(), onlinePlayer != null ? Tag.selfClosingInserting(onlinePlayer.displayName()) : Tag.selfClosingInserting(Component.text(offlinePlayer.getName())));
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return OfflinePlayer.class;
+  }
 }

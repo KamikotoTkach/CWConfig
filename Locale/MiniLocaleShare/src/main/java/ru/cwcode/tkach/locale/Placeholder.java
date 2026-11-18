@@ -1,10 +1,21 @@
 package ru.cwcode.tkach.locale;
 
 import net.kyori.adventure.text.Component;
+import ru.cwcode.tkach.locale.placeholders.CustomPlaceholderType;
 import ru.cwcode.tkach.locale.platform.MiniLocale;
+
+import java.util.function.Function;
 
 public final class Placeholder {
   
+  /**
+   * Registers how values of {@code type} appear in messages of every plugin; see
+   * {@link ru.cwcode.tkach.locale.placeholders.PlaceholderTypesRegistry#registerType(Class, Function)}.
+   */
+  public static <T> CustomPlaceholderType<T> registerType(Class<T> type, Function<? super T, ?> value) {
+    return MiniLocale.getInstance().placeholderTypesRegistry().registerType(type, value);
+  }
+
   public static Placeholders builder() {
     return MiniLocale.getInstance().emptyPlaceholders();
   }

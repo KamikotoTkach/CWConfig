@@ -13,4 +13,9 @@ public class NumberPlaceholderType implements PlaceholderType<Template> {
   public Template convert(String key, Object value) {
     return Template.of(key.toLowerCase(), value.toString());
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return Number.class;
+  }
 }

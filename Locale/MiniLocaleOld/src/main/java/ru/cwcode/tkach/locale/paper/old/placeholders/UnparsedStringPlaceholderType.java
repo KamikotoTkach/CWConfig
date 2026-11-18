@@ -15,4 +15,9 @@ public class UnparsedStringPlaceholderType implements PlaceholderType<Template> 
   public Template convert(String key, Object value) {
     return Template.of(key.toLowerCase(), Component.text(((UnparsedString) value).getString()));
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return UnparsedString.class;
+  }
 }

@@ -22,4 +22,9 @@ public class PlayerPlaceholderType implements PlaceholderType<Template> {
     
     return Template.of(key, offlinePlayer.getName());
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return OfflinePlayer.class;
+  }
 }

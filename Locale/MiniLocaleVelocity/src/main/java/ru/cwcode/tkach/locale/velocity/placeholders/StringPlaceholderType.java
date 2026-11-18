@@ -14,4 +14,9 @@ public class StringPlaceholderType implements PlaceholderType<TagResolver> {
   public TagResolver convert(String key, Object value) {
     return TagResolver.resolver(key, Tag.preProcessParsed((String) value));
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return String.class;
+  }
 }

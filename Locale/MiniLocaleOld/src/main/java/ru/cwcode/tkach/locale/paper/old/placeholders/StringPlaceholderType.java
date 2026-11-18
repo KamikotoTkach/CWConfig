@@ -13,4 +13,9 @@ public class StringPlaceholderType implements PlaceholderType<Template> {
   public Template convert(String key, Object value) {
     return Template.of(key.toLowerCase(), (String) value);
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return String.class;
+  }
 }

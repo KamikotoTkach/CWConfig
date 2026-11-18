@@ -16,4 +16,9 @@ public class UnparsedStringPlaceholderType implements PlaceholderType<TagResolve
   public TagResolver convert(String key, Object value) {
     return TagResolver.resolver(key, Tag.selfClosingInserting(Component.text(((UnparsedString) value).getString())));
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return UnparsedString.class;
+  }
 }

@@ -14,4 +14,9 @@ public class BooleanPlaceholderType implements PlaceholderType<TagResolver> {
   public TagResolver convert(String key, Object value) {
     return Formatter.booleanChoice(key, (Boolean) value);
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return Boolean.class;
+  }
 }

@@ -16,4 +16,9 @@ public class ItemStackPlaceholderType implements PlaceholderType<TagResolver> {
   public TagResolver convert(String key, Object value) {
     return TagResolver.resolver(key,Tag.selfClosingInserting((ItemStackUtils.getDisplayNameWithoutBrackets((ItemStack) value))));
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return ItemStack.class;
+  }
 }

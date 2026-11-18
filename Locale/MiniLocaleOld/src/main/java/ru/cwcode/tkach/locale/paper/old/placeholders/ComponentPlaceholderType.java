@@ -14,4 +14,9 @@ public class ComponentPlaceholderType implements PlaceholderType<Template> {
   public Template convert(String key, Object value) {
     return Template.of(key.toLowerCase(), (Component) value);
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return Component.class;
+  }
 }

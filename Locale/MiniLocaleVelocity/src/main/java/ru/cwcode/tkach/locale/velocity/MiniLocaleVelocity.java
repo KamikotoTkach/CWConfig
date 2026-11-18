@@ -26,7 +26,7 @@ public class MiniLocaleVelocity extends MiniLocale {
   MiniMessageWrapperVelocity miniMessageWrapper = new MiniMessageWrapperVelocity();
   MessagePreprocessors messagePreprocessor = new MessagePreprocessors();
   ProxyServer proxyServer;
-  PlaceholderTypesRegistry placeholderTypesRegistry = new PlaceholderTypesRegistryImpl();
+  PlaceholderTypesRegistry placeholderTypesRegistry = new PlaceholderTypesRegistryImpl(new TagArgumentsRenderer());
   
   {
     placeholderTypesRegistry.registerType(new StringPlaceholderType());
@@ -35,6 +35,7 @@ public class MiniLocaleVelocity extends MiniLocale {
     placeholderTypesRegistry.registerType(new DatePlaceholderType());
     placeholderTypesRegistry.registerType(new NumberPlaceholderType());
     placeholderTypesRegistry.registerType(new UnparsedStringPlaceholderType());
+    placeholderTypesRegistry.registerType(new TagResolverPlaceholderType());
     
     messagePreprocessor.addLast("legacy", new LegacyPreprocessor());
   }

@@ -14,4 +14,9 @@ public class NumberPlaceholderType implements PlaceholderType<TagResolver> {
   public TagResolver convert(String key, Object value) {
     return Formatter.number(key.toLowerCase(), (Number) value);
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return Number.class;
+  }
 }

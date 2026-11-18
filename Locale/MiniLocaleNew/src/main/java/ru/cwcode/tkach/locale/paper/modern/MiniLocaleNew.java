@@ -27,7 +27,7 @@ public class MiniLocaleNew extends MiniLocale {
   MiniMessageWrapperNew miniMessageWrapper = new MiniMessageWrapperNew();
   MessagePreprocessors messagePreprocessor = new MessagePreprocessors();
   
-  PlaceholderTypesRegistry placeholderTypesRegistry = new PlaceholderTypesRegistryImpl();
+  PlaceholderTypesRegistry placeholderTypesRegistry = new PlaceholderTypesRegistryImpl(new TagArgumentsRenderer());
   
   {
     placeholderTypesRegistry.registerType(new StringPlaceholderType());
@@ -36,6 +36,7 @@ public class MiniLocaleNew extends MiniLocale {
     placeholderTypesRegistry.registerType(new DatePlaceholderType());
     placeholderTypesRegistry.registerType(new NumberPlaceholderType());
     placeholderTypesRegistry.registerType(new UnparsedStringPlaceholderType());
+    placeholderTypesRegistry.registerType(new TagResolverPlaceholderType());
     placeholderTypesRegistry.registerType(new PlayerPlaceholderType());
     placeholderTypesRegistry.registerType(new ItemStackPlaceholderType());
     

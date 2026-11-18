@@ -16,4 +16,9 @@ public class DatePlaceholderType implements PlaceholderType<TagResolver> {
   public TagResolver convert(String key, Object value) {
     return Formatter.date(key.toLowerCase(), (TemporalAccessor) value);
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return TemporalAccessor.class;
+  }
 }

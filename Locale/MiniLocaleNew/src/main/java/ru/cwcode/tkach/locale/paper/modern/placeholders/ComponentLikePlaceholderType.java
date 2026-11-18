@@ -15,4 +15,9 @@ public class ComponentLikePlaceholderType implements PlaceholderType<TagResolver
   public TagResolver convert(String key, Object value) {
     return TagResolver.resolver(key.toLowerCase(), Tag.inserting((ComponentLike) value));
   }
+
+  @Override
+  public Class<?> valueClass() {
+    return ComponentLike.class;
+  }
 }
