@@ -4,7 +4,6 @@ import ru.cwcode.commands.ArgumentSet;
 import ru.cwcode.commands.Command;
 import ru.cwcode.commands.arguments.ExactStringArg;
 import ru.cwcode.commands.arguments.basic.StringArg;
-import ru.cwcode.tkach.config.annotation.Reloadable;
 import ru.cwcode.tkach.config.base.Config;
 import ru.cwcode.tkach.config.base.manager.ConfigManager;
 
@@ -25,8 +24,12 @@ public class ReloadCommands {
        .subCommands(
           new Command("reload")
              .arguments(
-                new ArgumentSet(new ReloadCommand<>(configManager, reloadedConfigConsumer), new ConfigArg<>(Reloadable.class::isInstance, configManager)),
+                new ArgumentSet(new ReloadCommand<>(configManager, reloadedConfigConsumer), new ConfigArg<>(configManager::isReloadable, configManager)),
                 new ArgumentSet(new ReloadAllCommand<>(configManager, reloadedConfigConsumer), new ExactStringArg("all").optional())
+             ),
+          new Command("group")
+             .arguments(
+                new ArgumentSet(new GroupReloadCommand(configManager), new GroupArg(configManager), new ExactStringArg("reload"))
              ),
           new Command("save")
              .arguments(

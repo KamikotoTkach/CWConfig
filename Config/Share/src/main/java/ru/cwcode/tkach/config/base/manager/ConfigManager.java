@@ -12,6 +12,7 @@ import ru.cwcode.tkach.config.base.ConfigPlatform;
 import ru.cwcode.tkach.config.base.data.ConfigLoadState;
 import ru.cwcode.tkach.config.base.data.ConfigLoadStatus;
 import ru.cwcode.tkach.config.base.data.LoadedText;
+import ru.cwcode.tkach.config.group.ConfigGroup;
 
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -43,6 +44,7 @@ public abstract class ConfigManager<C extends Config<C>> {
   
   protected final Map<String, C> configs = new ConcurrentHashMap<>();
   private final Map<String, ConfigLoadState> loadStates = new ConcurrentHashMap<>();
+  private final Map<String, ConfigGroup<?>> groups = new ConcurrentHashMap<>();
   
   public ConfigManager(ConfigPlatform configPlatform,
                        ConfigLoader<C> loader,
@@ -259,7 +261,59 @@ public abstract class ConfigManager<C extends Config<C>> {
     replaceListeners.add(listener);
   }
 
+  /**
+   * A group of configs of {@code type} — every {@code .yml} under {@code directory} — read now. A second
+   * call with the same directory returns the existing group.
+   */
+  @SuppressWarnings("unchecked")
+  public <V extends C> ConfigGroup<V> group(String directory, Class<V> type) {
+    return group(directory, type, group -> {});
+  }
+
+  /** As {@link #group(String, Class)}, with {@code setup} (prefix, indexes, listeners) applied before the first read. */
+  @SuppressWarnings("unchecked")
+  public <V extends C> ConfigGroup<V> group(String directory, Class<V> type, Consumer<ConfigGroup<V>> setup) {
+    ConfigGroup<?> existing = groups.get(directory);
+    if (existing != null) {
+      if (existing.type() != type) {
+        throw new IllegalArgumentException("Config group " + directory + " already holds " + existing.type().getName());
+      }
+      return (ConfigGroup<V>) existing;
+    }
+
+    ConfigGroup<V> group = new ConfigGroup<>(this, directory, type);
+    setup.accept(group);
+    groups.put(directory, group);
+    group.reload();
+    return group;
+  }
+
+  public Collection<ConfigGroup<?>> getGroups() {
+    return Collections.unmodifiableCollection(groups.values());
+  }
+
+  public Optional<ConfigGroup<?>> findGroup(String directory) {
+    return Optional.ofNullable(groups.get(directory));
+  }
+
+  /** Forgets a config without saving it: {@code onUnload}, then it is gone from lookups and load states. */
+  public void unload(String name) {
+    C config = configs.remove(name);
+    loadStates.remove(name);
+    if (config != null) config.onUnload();
+  }
+
+  /** {@link Reloadable} configs and members of a group can be reloaded by name. */
+  public boolean isReloadable(C config) {
+    return config instanceof Reloadable || ownerGroup(config.name()).isPresent();
+  }
+
+  private Optional<ConfigGroup<?>> ownerGroup(String name) {
+    return groups.values().stream().filter(group -> group.owns(name)).findFirst();
+  }
+
   private void notifyReplaced(C previous, C current) {
+    ownerGroup(current.name()).ifPresent(group -> group.memberReplaced(current));
     for (ConfigReplaceListener<? super C> listener : replaceListeners) {
       try {
         listener.onReplace(previous, current);
@@ -347,6 +401,14 @@ public abstract class ConfigManager<C extends Config<C>> {
   }
   
   public boolean reload(Sender sender, C config) {
+    if (!(config instanceof Reloadable) && ownerGroup(config.name()).isPresent()) {
+      @SuppressWarnings("unchecked")
+      Class<? extends C> type = (Class<? extends C>) config.getClass();
+      boolean reloaded = load(config.name(), type) != null;
+      sender.sendMessage(l10n.get(reloaded ? "config.manager.reloaded" : "config.manager.cantReload", config.name()));
+      return reloaded;
+    }
+
     if (config instanceof Reloadable reloadable) {
       if (reloadable.reload()) {
         sender.sendMessage(l10n.get("config.manager.reloaded", config.name()));
