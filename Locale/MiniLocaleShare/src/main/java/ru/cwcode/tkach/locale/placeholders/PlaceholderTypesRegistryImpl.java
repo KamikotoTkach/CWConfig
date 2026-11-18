@@ -65,9 +65,9 @@ public class PlaceholderTypesRegistryImpl implements PlaceholderTypesRegistry {
     List<Object> parsed = new ArrayList<>(rawPlaceholders.size());
 
     for (Map.Entry<String, Object> entry : rawPlaceholders.entrySet()) {
-      if (entry.getValue() instanceof Collection<?>) continue; //multiline placeholders are handled by Utils::replaceMultilinePlaceholders
-
-      Object converted = convert(entry.getKey(), entry.getValue());
+      Object converted = entry.getValue() instanceof Collection<?>
+                         ? customTypeRenderer.renderCollection(entry.getKey(), (Collection<?>) entry.getValue(), this)
+                         : convert(entry.getKey(), entry.getValue());
       if (converted != null) parsed.add(converted);
     }
 

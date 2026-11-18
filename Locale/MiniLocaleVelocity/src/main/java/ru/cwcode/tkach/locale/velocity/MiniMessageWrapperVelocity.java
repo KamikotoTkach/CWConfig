@@ -14,14 +14,20 @@ import ru.cwcode.tkach.locale.Utils;
 import ru.cwcode.tkach.locale.wrapper.adventure.MiniMessageWrapper;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 
 public class MiniMessageWrapperVelocity implements MiniMessageWrapper {
 
   private final MiniMessage mm = MiniMessage.builder()
-                                            .editTags(x -> x.tag("legacy", MiniMessageWrapperVelocity::getLegacyTagFormatter))
+                                            .editTags(x -> x.tag("legacy", MiniMessageWrapperVelocity::getLegacyTagFormatter)
+                                                            .tag("if", MiniMessageWrapperVelocity::hideConditionMarker))
                                             .build();
+
+  /** Line conditions apply to multiline text; elsewhere the {@code <if:…>} marker is just hidden. */
+  private static Tag hideConditionMarker(ArgumentQueue arguments, Context context) {
+    while (arguments.hasNext()) arguments.pop();
+    return Tag.selfClosingInserting(Component.empty());
+  }
 
   private static Tag getLegacyTagFormatter(ArgumentQueue aq, Context ctx) {
     return Tag.selfClosingInserting(LegacyComponentSerializer.legacyAmpersand().deserialize(aq.popOr("").value()));
@@ -107,8 +113,6 @@ public class MiniMessageWrapperVelocity implements MiniMessageWrapper {
   public Component deserialize(String string, Placeholders placeholders) {
     if (string == null) return null;
     
-    placeholders = placeholders.copy();
-    placeholders.getRaw().entrySet().removeIf(x -> x.getValue() instanceof Collection<?>);
 
     return mm.deserialize(replaceSection(string), (TagResolver[]) placeholders.getResolvers());
   }
@@ -117,8 +121,6 @@ public class MiniMessageWrapperVelocity implements MiniMessageWrapper {
   public Component deserialize(String string, Placeholders placeholders, boolean disableItalic) {
     if (string == null) return null;
     
-    placeholders = placeholders.copy();
-    placeholders.getRaw().entrySet().removeIf(x -> x.getValue() instanceof Collection<?>);
 
     Component deserialized = mm.deserialize(replaceSection(string), (TagResolver[]) placeholders.getResolvers());
 

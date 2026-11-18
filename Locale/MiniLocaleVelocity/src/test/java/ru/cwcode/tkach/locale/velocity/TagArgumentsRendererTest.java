@@ -9,6 +9,9 @@ import ru.cwcode.tkach.locale.Message;
 import ru.cwcode.tkach.locale.Placeholders;
 import ru.cwcode.tkach.locale.platform.MiniLocale;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
 
 public class TagArgumentsRendererTest {
@@ -60,10 +63,70 @@ public class TagArgumentsRendererTest {
     assertEquals("ok", plain(locale.miniMessageWrapper().deserialize("<custom>", placeholders)));
   }
 
-  private static String render(String text) {
+  @Test
+  public void collectionExpandsIntoLinesThroughRegistry() {
+    assertEquals(List.of("- Ayaka 90", "- Kazuha 1,234"), lines(List.of("- <party> <party:level>")));
+  }
+
+  @Test
+  public void emptyCollectionDropsLine() {
+    Placeholders placeholders = locale.emptyPlaceholders().add("party", List.of());
+    assertEquals(List.of("head"), plainLines(List.of("head", "- <party>"), placeholders));
+  }
+
+  @Test
+  public void collectionJoinsWithSeparator() {
+    assertEquals("Ayaka, Kazuha", render("<party:', '>"));
+    assertEquals("90 / 1,234", render("<party:' / ':level:'#,##0'>"));
+  }
+
+  @Test
+  public void declaredArgumentInOneLineJoinsWithComma() {
+    assertEquals("Cryo, Anemo", render("<party:element>"));
+  }
+
+  @Test
+  public void joinInsideMultilineTextStaysOneLine() {
+    assertEquals(List.of("Отряд: Ayaka и Kazuha"), lines(List.of("Отряд: <party:' и '>")));
+  }
+
+  @Test
+  public void stringElementsKeepLegacyCodes() {
+    Placeholders placeholders = locale.emptyPlaceholders().add("names", List.of("&cRed"));
+    assertEquals(List.of("Red"), plainLines(List.of("<names>"), placeholders));
+  }
+
+  @Test
+  public void conditionalLines() {
+    Placeholders placeholders = locale.emptyPlaceholders().add("locked", false).add("party", List.of());
+    assertEquals(List.of("a", "c"), plainLines(List.of("a", "<if:locked>b", "<if:!party>c"), placeholders));
+  }
+
+  @Test
+  public void conditionMarkerHiddenInOneLineText() {
+    assertEquals("x", plain(locale.miniMessageWrapper().deserialize("<if:locked>x", locale.emptyPlaceholders())));
+  }
+
+  private static List<String> lines(List<String> text) {
+    return plainLines(text, placeholders());
+  }
+
+  private static List<String> plainLines(List<String> text, Placeholders placeholders) {
+    List<String> result = new ArrayList<>();
+    for (Component line : locale.miniMessageWrapper().deserialize(text, placeholders, false)) {
+      result.add(plain(line));
+    }
+    return result;
+  }
+
+  private static Placeholders placeholders() {
     Hero rival = new Hero("Kazuha", 1234, "Anemo", null);
-    Placeholders placeholders = locale.emptyPlaceholders().add("hero", new Hero("Ayaka", 90, "Cryo", rival));
-    return plain(locale.miniMessageWrapper().deserialize(text, placeholders));
+    Hero ayaka = new Hero("Ayaka", 90, "Cryo", rival);
+    return locale.emptyPlaceholders().add("hero", ayaka).add("party", List.of(ayaka, rival));
+  }
+
+  private static String render(String text) {
+    return plain(locale.miniMessageWrapper().deserialize(text, placeholders()));
   }
 
   private static String plain(Component component) {
