@@ -32,7 +32,7 @@ public class FetchCommand<C extends Config<C>> extends CommonExecutor {
         try {
           return PastesDevClient.getPaste(url);
         } catch (IOException | InterruptedException e) {
-          e.printStackTrace();
+          configManager.platform().warning("Cannot fetch config " + config.name() + " from " + url, e);
           return null;
         }
       }).thenAccept(content -> {

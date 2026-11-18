@@ -12,6 +12,7 @@ import ru.cwcode.tkach.config.base.data.ConfigLoadState;
 import ru.cwcode.tkach.config.base.data.ConfigLoadStatus;
 import ru.cwcode.tkach.config.base.data.LoadedText;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
@@ -39,7 +40,7 @@ public abstract class ConfigManager<C extends Config<C>> {
   protected final ConfigMapper<C> mapper; //str > obj, obj>str
   protected final ConfigCreator<C> creator; //null -> init
   
-  protected HashMap<String, C> configs = new HashMap<>();
+  protected final Map<String, C> configs = new ConcurrentHashMap<>();
   private final Map<String, ConfigLoadState> loadStates = new ConcurrentHashMap<>();
   
   public ConfigManager(ConfigPlatform configPlatform,
@@ -95,13 +96,25 @@ public abstract class ConfigManager<C extends Config<C>> {
   
   public <V extends C> V load(String name, Class<V> configClass, ConfigPersistOptions options) {
     Optional<V> config;
-    Optional<LoadedText> data = loader.loadText(name, options);
+    Optional<LoadedText> data;
     ConfigLoadStatus status;
     ConfigMapper.MappingException error = null;
     Path backup = null;
+
+    try {
+      data = loader.loadText(name, options);
+    } catch (UncheckedIOException e) {
+      platform.warning("Cannot read config " + name, e.getCause());
+      data = Optional.empty();
+      error = new ConfigMapper.MappingException(0, 0, "Cannot read file: " + e.getCause());
+    }
     boolean environmentSubstituted = data.map(text -> Utils.containsResolvedEnvironmentPlaceholder(text.raw())).orElse(false);
 
-    if (data.isEmpty()) {
+    if (error != null) {
+      status = ConfigLoadStatus.FALLBACK;
+      backup = backup(name, options, error);
+      config = creator.create(name, configClass, options);
+    } else if (data.isEmpty()) {
       status = ConfigLoadStatus.CREATED;
       config = creator.create(name, configClass, options);
     } else {
@@ -367,6 +380,6 @@ public abstract class ConfigManager<C extends Config<C>> {
   }
   
   public Optional<C> findConfig(String name) {
-    return Optional.ofNullable(configs.get(name));
+    return name == null ? Optional.empty() : Optional.ofNullable(configs.get(name));
   }
 }

@@ -1,119 +1,93 @@
-# CWConfig 2.7.2
+# CWConfig 2.8.0
 
 aka PaperConfig, VelocityConfig
 
-Библиотека для простой работы с конфигами для Paper и Velocity на основе [Jackson](https://github.com/FasterXML/jackson)
+Конфиги и сообщения для Paper и Velocity на основе [Jackson](https://github.com/FasterXML/jackson) (YAML).
+Jackson и snakeyaml внутри перемещены в пакет `ru.cwcode.tkach.config.relocate.*` — импортируйте их оттуда.
 
-Подключение:
+## Подключение
 
-* Paper:
-  ```xml
-  <dependency>
-    <groupId>ru.cwcode.tkach.config</groupId>
-    <artifactId>PaperConfig</artifactId>
-    <version>2.7.2</version>
-    <scope>provided</scope>
-  </dependency>
-  ```
-* Velocity
-  ```xml
-  <dependency>
-    <groupId>ru.cwcode.tkach.config</groupId>
-    <artifactId>VelocityConfig</artifactId>
-    <version>2.7.2</version>
-    <scope>provided</scope>
-  </dependency>
-  ```
-
-Использование
-
-Добавить зависимость в плагин:
-* Paper: CWConfig
-* Velocity: cwconfig
-
-Создать YmlConfigManager
-
-* Paper:
-  ```java
-  new YmlConfigManager(new PaperPluginConfigPlatform(this))
-  ```
-* Velocity:
-  ```java
-  new YmlConfigManager(new VelocityPluginConfigPlatform(plugin, server, logger, dataDirectory));
-  ```
-
-Далее создать сам конфиг:
-
-```java
-public class Example extends YmlConfig {
-  //поля
-}
+```xml
+<dependency>
+  <groupId>ru.cwcode.tkach.config</groupId>
+  <artifactId>PaperConfig</artifactId> <!-- или VelocityConfig -->
+  <version>2.8.0</version>
+  <scope>provided</scope>
+</dependency>
 ```
 
-В принципе конфиг готов.
+В `plugin.yml` — зависимость от `CWConfig` (Velocity: `cwconfig`).
 
-Требования к классу конфига:
+## Конфиг через MineDI (основной способ)
 
-* Пустой конструктор
-* Хоть одно нестатическое поле
-
-Загрузить его можно так:
+Плагин на `PaperPlatform`/`VelocityPlatform` из MineDI уже создаёт `YmlConfigManager`, команды и веб-редактор.
+Конфиг — класс с аннотацией `@Config`, наследник `ReloadableYmlConfig`:
 
 ```java
-Example = yml.load("example", Example.class);
-```
-
-Метод load загружает файл example.yml и парсит его в класс Example. Если файла нет или не удалось спарсить, то создаёт
-инстанс класса Example и сохраняет его в файл example.yml.
-
-Работает с почти любыми типами и коллекциями из стандартной явы и с другими классами через
-кастомный [сериализатор](https://github.com/KamikotoTkach/TkachConfig/blob/master/Config/PaperPlatform/src/main/java/ru/cwcode/tkach/config/paper/jackson/modules/LocationSerializer.java)/[десериализатор](https://github.com/KamikotoTkach/TkachConfig/blob/master/Config/PaperPlatform/src/main/java/ru/cwcode/tkach/config/paper/jackson/modules/LocationDeserializer.java)
-для него, а свои классы проще всего сохранять через пустой конструктор или конструктор с
-аннотацией [@JsonCreator](https://reflectoring.io/spring-jsoncreator/).
-
-Пример конфига с использованием синглтона:
-
-```java
-public class Example extends YmlConfig implements Reloadable {
-  static Config instance;
-
-  //поля
-
-  public Example() {
-  }
-
-  public static Example getInstance() {
-    if (instance == null) load();
-    return instance;
-  }
-
-  public static void load() {
-    instance = SomeClass.yml.load("example", Example.class);
-  }
+@Config
+public class Properties extends ReloadableYmlConfig {
+  int maxPlayers = 10;
+  Message greeting = new Message("<green>Привет, <player>");
 
   @Override
-  public void reload() {
-    load();
+  public void validate(List<String> problems) {
+    if (maxPlayers <= 0) problems.add("maxPlayers должен быть больше нуля");
   }
 }
 ```
 
-Как можно заметить, этот конфиг `implements Reloadable` - конфиг можно
-перезагружать [командами](https://github.com/KamikotoTkach/TkachCommands):
+- Файл — `<папка плагина>/Properties.yml`; нет файла — создаётся со значениями по умолчанию.
+- Конфиг внедряется в бины как обычная зависимость; после перезагрузки бин подменяется и приходит
+  `ConfigReloadEvent` — из команды, веб-редактора, `config fetch` и `config.reload()` одинаково.
+- Требования к классу: ровно один конструктор без аргументов; поля читаются напрямую, геттеры не нужны.
+
+Без MineDI: `new YmlConfigManager(new PaperPluginConfigPlatform(plugin))` и `manager.load("Имя", Класс.class)`.
+
+## Поведение при ошибках
+
+- Битый yml: копия в `<папка плагина>/backups/<имя> <время>.yml` с пометкой строки, конфиг работает на
+  значениях по умолчанию. Нечитаемый файл (кодировка, права) обрабатывается так же.
+- Неизвестные ключи игнорируются и исчезают при следующей записи файла.
+- При выключении сервера все конфиги сохраняются (`saveAll`).
+- Состояние загрузки каждого конфига — `ConfigManager.findLoadState(имя)` / `getLoadStates()`
+  (`READ`, `CREATED`, `FALLBACK`, замечания из `validate`).
+
+## Только чтение
+
+`@ReadOnly` на классе запрещает запись файла (`save`, `saveAll`, `config save`, веб-редактор), кроме
+создания отсутствующего. Конфиг, в файле которого есть `${ПЕРЕМЕННАЯ}` окружения, считается только для
+чтения автоматически — чтобы секреты не попали в файл.
+
+## Репозитории
+
+Набор записей с ключом в одном файле — `YmlRepository<K, E>` с аннотацией `@Config`:
+`getOrNull`, `put`, `remove`, `list`, `keys`, `computeIfAbsent`, `map()`.
+
+## Подтипы и модули Jackson
 
 ```java
-new Command("someCommand")
-  .subCommands(
-    ReloadCommands.get(yml)
-  )
+manager.registerSubtype(RestorePartyAction.class, "restoreParty"); // подтип для полиморфного поля
+manager.module(simpleModule);                                      // свой модуль
+childManager.inherit(commonsManager); // все модули и подтипы другого менеджера, в том числе будущие
 ```
 
-и в `someCommand` появится подкоманда `config reload <configName>`
+Регистрация сбрасывает кеш десериализаторов этого менеджера и всех наследников, настройки маппера
+(например `InjectableValues` от MineDI) сохраняются. Ограничение: конфиг, прочитанный до регистрации
+подтипа, увидит его только после перезагрузки.
 
-Полезно знать: [Аннотации Jackson](https://www.baeldung.com/jackson-annotations) (В
-особенности [@JsonSetter](https://www.baeldung.com/jackson-annotations#4-jsonsetter), [@JsonGetter](https://www.baeldung.com/jackson-annotations#2-jsongetter), [аннотации для работы с полиморфизмом](https://www.baeldung.com/jackson-annotations#jackson-polymorphic-type-handling-annotations), [@JsonCreator](https://www.baeldung.com/jackson-annotations#1-jsoncreator), [отношения](https://www.baeldung.com/jackson-annotations#5-jsonmanagedreference-jsonbackreference))
+## Тесты
 
-# CwConfigEditor:
-* Текстовый редактор на базе npm install monaco-yaml-prebuilt@1.0.2 с валидации схемы \
-* Визуальный редактор на базе json-editor \
-По дефолту порт 2025
+Настройки боевого маппера без платформы: `ConfigMappers.yaml()`, `ConfigMappers.json()` или
+`ConfigMappers.defaults(свойMapper)`; Paper-типы (`ItemStack`, `Location`…) — `PaperConfigMappers.defaults(...)`.
+Объекты с полем `Message` требуют подменённого `MiniLocale`.
+
+## Команды
+
+`config reload|save|backup|fetch|share <имя>` и массовые варианты — MineDI регистрирует их сам; вручную —
+`ReloadCommands.get(manager)`.
+
+## Веб-редактор
+
+Текстовый (monaco-yaml) и визуальный (json-editor) редактор, порт по умолчанию 2025.
+
+Полезно знать: [аннотации Jackson](https://www.baeldung.com/jackson-annotations), особенно полиморфизм и `@JsonCreator`.

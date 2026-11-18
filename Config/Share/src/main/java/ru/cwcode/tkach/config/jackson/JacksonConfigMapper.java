@@ -1,109 +1,133 @@
 package ru.cwcode.tkach.config.jackson;
 
-import com.fasterxml.jackson.annotation.JsonAutoDetect;
-import com.fasterxml.jackson.annotation.PropertyAccessor;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.Module;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.jsontype.NamedType;
 import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import ru.cwcode.tkach.config.base.Config;
 import ru.cwcode.tkach.config.base.ConfigPersistOptions;
 import ru.cwcode.tkach.config.base.manager.ConfigManager;
 import ru.cwcode.tkach.config.base.manager.ConfigMapper;
-import ru.cwcode.tkach.config.data.range.DoubleRange;
-import ru.cwcode.tkach.config.data.range.IntRange;
-import ru.cwcode.tkach.config.jackson.module.*;
-import ru.cwcode.tkach.locale.ExtraMessage;
-import ru.cwcode.tkach.locale.Message;
-import ru.cwcode.tkach.locale.MessageArr;
-import ru.cwcode.tkach.locale.data.SoundData;
-import ru.cwcode.tkach.locale.translatable.TranslatableMessage;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
+/**
+ * Modules registered here, and those of {@link #inherit inherited} mappers, reach the live mapper
+ * at any time: registering one drops the deserializer caches of this mapper and of every
+ * descendant. A config read before the registration sees it only after its next reload.
+ */
 public abstract class JacksonConfigMapper<C extends Config<C>> extends ConfigMapper<C> {
+  private static final String SUBTYPE_MODULE_PREFIX = "cwconfig-subtype:";
+
   protected ObjectMapper mapper;
-  Map<Object, Module> registeredModules = new HashMap<>();
-  
+  final Map<Object, Module> registeredModules = Collections.synchronizedMap(new LinkedHashMap<>());
+  private final List<JacksonConfigMapper<?>> parents = new CopyOnWriteArrayList<>();
+  private final List<JacksonConfigMapper<?>> children = new CopyOnWriteArrayList<>();
+
   public JacksonConfigMapper() {
   }
-  
+
   protected abstract ObjectMapper createObjectMapper();
-  
+
   public ObjectMapper getMapper() {
     return mapper;
   }
-  
+
   @Override
   public void setConfigManager(ConfigManager<C> configManager) {
     super.setConfigManager(configManager);
-    
+
     configureObjectMapper(mapper = createObjectMapper());
   }
-  
+
   @Override
   public <V extends C> MappingResult<V> map(String string, Class<V> configClass, ConfigPersistOptions persistOptions) {
     return new MappingResult<V>(null, null);
   }
-  
+
   @Override
   public Optional<String> map(C config, ConfigPersistOptions persistOptions) {
     return Optional.empty();
   }
-  
+
   public void module(Module module) {
     registeredModules.put(module.getModuleName(), module);
-    mapper.registerModule(module);
+    apply(module);
   }
-  
-  public void configureObjectMapper(ObjectMapper mapper) {
-    mapper.findAndRegisterModules();
-    mapper.setVisibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY);
-    mapper.setVisibility(PropertyAccessor.GETTER, JsonAutoDetect.Visibility.NONE);
-    mapper.setVisibility(PropertyAccessor.SETTER, JsonAutoDetect.Visibility.NONE);
-    mapper.setVisibility(PropertyAccessor.IS_GETTER, JsonAutoDetect.Visibility.NONE);
-    mapper.configure(MapperFeature.IGNORE_DUPLICATE_MODULE_REGISTRATIONS, true);
-    mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-    mapper.configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS, true);
-    mapper.configure(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY, true);
-    
-    SimpleModule module = new SimpleModule("cwconfigLocale");
-    
-    module.addDeserializer(TranslatableMessage.class, new TranslatableMessageDeserializer());
-    module.addSerializer(TranslatableMessage.class, new TranslatableMessageSerializer());
-    
-    module.addDeserializer(Message.class, new MessageDeserializer());
-    module.addDeserializer(ExtraMessage.class, new ExtraMessageDeserializer());
-    module.addSerializer(Message.class, new MessageSerializer());
 
-    module.addDeserializer(SoundData.class, new SoundDataDeserializer());
-    module.addSerializer(SoundData.class, new SoundDataSerializer());
-    
-    module.addDeserializer(MessageArr.class, new MessageArrDeserializer());
-    module.addSerializer(MessageArr.class, new MessageArrSerializer());
-    
-    module.addDeserializer(Character.class, DigitCharacterDeserializer.WRAPPER);
-    module.addDeserializer(Character.TYPE, DigitCharacterDeserializer.PRIMITIVE);
-    
-    module.addKeySerializer(IntRange.class, new IntRangeKeySerializer());
-    module.addKeyDeserializer(IntRange.class, new IntRangeKeyDeserializer());
-    
-    module.addKeySerializer(DoubleRange.class, new DoubleRangeKeySerializer());
-    module.addKeyDeserializer(DoubleRange.class, new DoubleRangeKeyDeserializer());
-    
-    mapper.registerModule(module);
-    mapper.registerModule(new JavaTimeModule());
-    
+  /** Registers {@code type} under the type id {@code name} for polymorphic fields. */
+  public void registerSubtype(Class<?> type, String name) {
+    SimpleModule module = new SimpleModule(SUBTYPE_MODULE_PREFIX + type.getName() + "#" + name);
+    module.registerSubtypes(new NamedType(type, name));
+    module(module);
+  }
+
+  /**
+   * Makes every module of {@code parent} — including those registered later — part of this mapper.
+   * Replaces copying settings with {@code parent.configureObjectMapper(thisMapper)}.
+   */
+  public void inherit(JacksonConfigMapper<?> parent) {
+    if (parent == this || parent.inheritsFrom(this)) {
+      throw new IllegalArgumentException("Config mapper cannot inherit itself or its descendant");
+    }
+    if (parents.contains(parent)) return;
+
+    parents.add(parent);
+    parent.children.add(this);
+
+    parent.effectiveModules().values().forEach(this::apply);
+  }
+
+  /** Own modules and those of inherited mappers, parents first. */
+  public Map<Object, Module> effectiveModules() {
+    Map<Object, Module> modules = new LinkedHashMap<>();
+    for (JacksonConfigMapper<?> parent : parents) {
+      modules.putAll(parent.effectiveModules());
+    }
+    synchronized (registeredModules) {
+      modules.putAll(registeredModules);
+    }
+    return modules;
+  }
+
+  private boolean inheritsFrom(JacksonConfigMapper<?> ancestor) {
+    for (JacksonConfigMapper<?> parent : parents) {
+      if (parent == ancestor || parent.inheritsFrom(ancestor)) return true;
+    }
+    return false;
+  }
+
+  private void apply(Module module) {
+    if (mapper != null) {
+      mapper.registerModule(module);
+      ConfigMappers.flushCaches(mapper);
+    }
+    children.forEach(child -> child.apply(module));
+  }
+
+  public void configureObjectMapper(ObjectMapper mapper) {
+    ConfigMappers.defaults(mapper);
+
     for (Module additionalJacksonModule : configManager.platform().additionalJacksonModules()) {
       mapper.registerModule(additionalJacksonModule);
     }
-    
-    for (Module additionalModule : registeredModules.values()) {
-      mapper.registerModule(additionalModule);
+
+    for (Module module : effectiveModules().values()) {
+      mapper.registerModule(module);
+    }
+  }
+
+  /** Logs through the platform; a {@code null} throwable logs the message alone. */
+  protected void warning(String message, Throwable throwable) {
+    if (configManager != null && throwable == null) {
+      configManager.platform().warning(message);
+    } else if (configManager != null) {
+      configManager.platform().warning(message, throwable);
+    } else {
+      Logger.getAnonymousLogger().log(Level.WARNING, message, throwable);
     }
   }
 }

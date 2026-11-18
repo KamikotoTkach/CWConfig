@@ -5,6 +5,8 @@ import ru.cwcode.tkach.config.base.Config;
 import ru.cwcode.tkach.config.base.ConfigPersistOptions;
 import ru.cwcode.tkach.config.base.data.LoadedText;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -22,6 +24,11 @@ public class ConfigLoader<C extends Config<C>> {
     return loadText(name, options).map(LoadedText::processed);
   }
 
+  /**
+   * Empty when the file is missing or blank.
+   *
+   * @throws UncheckedIOException when the file exists but cannot be read
+   */
   public Optional<LoadedText> loadText(String name, ConfigPersistOptions options) {
     if (!options.isSilent() && options.isLogProgress()) {
       configManager.platform.info(l10n.get("config.loader.loading", name));
@@ -29,7 +36,12 @@ public class ConfigLoader<C extends Config<C>> {
     
     Path path = configManager.getPath(name);
     
-    String str = Utils.readString(path);
+    String str;
+    try {
+      str = Utils.readFile(path).orElse("");
+    } catch (IOException e) {
+      throw new UncheckedIOException("Cannot read " + path, e);
+    }
     
     if (str.isEmpty()) {
       if (!options.isSilent()) {

@@ -8,11 +8,13 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Optional;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,17 +47,31 @@ public class Utils {
                 StandardOpenOption.WRITE,
                 StandardOpenOption.TRUNCATE_EXISTING);
     } catch (Exception e) {
-      Logger.getAnonymousLogger().warning("Cannot append to line %s in file %s: %s".formatted(lineNumber, filePath.toString(), e.getMessage()));
-      e.printStackTrace();
+      Logger.getAnonymousLogger().log(Level.WARNING, "Cannot append to line %s in file %s".formatted(lineNumber, filePath), e);
     }
   }
   
+  /** File text, empty for a missing file; an existing file that cannot be read is logged. */
   public static String readString(Path path) {
     try {
-      return Files.readString(path, StandardCharsets.UTF_8);
-    } catch (IOException ignored) {
+      return readFile(path).orElse("");
+    } catch (IOException e) {
+      Logger.getAnonymousLogger().log(Level.WARNING, "Cannot read " + path, e);
+      return "";
     }
-    return "";
+  }
+
+  /**
+   * File text, or empty when the file does not exist. Throws when it exists but cannot be read
+   * (permissions, a non-UTF-8 encoding), so callers tell the two apart.
+   */
+  public static Optional<String> readFile(Path path) throws IOException {
+    if (!Files.exists(path)) return Optional.empty();
+    try {
+      return Optional.of(Files.readString(path, StandardCharsets.UTF_8));
+    } catch (NoSuchFileException e) {
+      return Optional.empty();
+    }
   }
   
   public static boolean writeString(Path path, String text) {
@@ -67,7 +83,7 @@ public class Utils {
       Files.writeString(path, text, StandardCharsets.UTF_8, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.CREATE);
       return true;
     } catch (IOException e) {
-      e.printStackTrace();
+      Logger.getAnonymousLogger().log(Level.WARNING, "Cannot write " + path, e);
       return false;
     }
   }
@@ -92,7 +108,7 @@ public class Utils {
       declaredConstructor.setAccessible(true);
       return Optional.of(declaredConstructor.newInstance());
     } catch (InstantiationException | IllegalAccessException | InvocationTargetException | NoSuchMethodException e) {
-      e.printStackTrace();
+      Logger.getAnonymousLogger().log(Level.WARNING, "Cannot create " + type.getName(), e);
     }
     
     return Optional.empty();
@@ -103,7 +119,7 @@ public class Utils {
       createParentDirs(backup.toFile());
       Files.copy(original, backup, StandardCopyOption.REPLACE_EXISTING);
     } catch (IOException e) {
-      Logger.getAnonymousLogger().warning("Cannot copy %s to %s: %s".formatted(original, backup, e));
+      Logger.getAnonymousLogger().log(Level.WARNING, "Cannot copy %s to %s".formatted(original, backup), e);
     }
   }
   

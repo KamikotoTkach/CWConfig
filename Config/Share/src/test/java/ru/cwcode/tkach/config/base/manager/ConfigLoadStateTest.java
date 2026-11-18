@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -53,6 +54,22 @@ public class ConfigLoadStateTest {
     assertTrue(Files.exists(state.backup()));
     assertFalse(state.isHealthy());
     assertTrue(manager.getLoadStates().contains(state));
+  }
+
+  @Test
+  public void unreadableFileFallsBackAndKeepsBytesInBackup() throws IOException {
+    ConfigManager<TestConfig> manager = manager();
+    byte[] notUtf8 = {'a', ':', ' ', (byte) 0xC3, (byte) 0x28};
+    Path path = manager.getPath("Main");
+    Files.createDirectories(path.getParent());
+    Files.write(path, notUtf8);
+
+    load(manager, "Main", TestConfig.class);
+
+    ConfigLoadState state = state(manager, "Main");
+    assertEquals(ConfigLoadStatus.FALLBACK, state.status());
+    assertTrue(state.error().message().startsWith("Cannot read file"));
+    assertArrayEquals(notUtf8, Files.readAllBytes(state.backup()));
   }
 
   @Test
