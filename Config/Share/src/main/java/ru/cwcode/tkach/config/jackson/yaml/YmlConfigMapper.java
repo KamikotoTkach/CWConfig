@@ -9,6 +9,8 @@ import org.yaml.snakeyaml.LoaderOptions;
 import ru.cwcode.tkach.config.base.ConfigPersistOptions;
 import ru.cwcode.tkach.config.jackson.ConfigObjectMapper;
 import ru.cwcode.tkach.config.jackson.JacksonConfigMapper;
+import ru.cwcode.tkach.config.jackson.yaml.comment.CommentingYamlFactory;
+import ru.cwcode.tkach.config.jackson.yaml.comment.DescriptionComments;
 
 import java.util.Optional;
 
@@ -42,18 +44,19 @@ public class YmlConfigMapper extends JacksonConfigMapper<YmlConfig> {
 
   @Override
   protected ObjectMapper createObjectMapper() {
-    return new ConfigObjectMapper(createYamlFactory());
+    ObjectMapper mapper = new ConfigObjectMapper(createYamlFactory());
+    mapper.registerModule(DescriptionComments.module());
+    return mapper;
   }
 
   public static YAMLFactory createYamlFactory() {
     LoaderOptions loaderOptions = new LoaderOptions();
     loaderOptions.setCodePointLimit(100 * 1024 * 1024);
 
-    return YAMLFactory.builder()
-                      .disable(YAMLGenerator.Feature.SPLIT_LINES)
-                      .enable(YAMLGenerator.Feature.MINIMIZE_QUOTES)
-                      .enable(YAMLGenerator.Feature.ALWAYS_QUOTE_NUMBERS_AS_STRINGS)
-                      .loaderOptions(loaderOptions)
-                      .build();
+    return new CommentingYamlFactory(YAMLFactory.builder()
+                                                .disable(YAMLGenerator.Feature.SPLIT_LINES)
+                                                .enable(YAMLGenerator.Feature.MINIMIZE_QUOTES)
+                                                .enable(YAMLGenerator.Feature.ALWAYS_QUOTE_NUMBERS_AS_STRINGS)
+                                                .loaderOptions(loaderOptions));
   }
 }

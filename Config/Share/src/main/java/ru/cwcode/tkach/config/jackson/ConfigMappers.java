@@ -13,6 +13,7 @@ import ru.cwcode.tkach.config.data.range.IntRange;
 import ru.cwcode.tkach.config.data.time.TimeSpan;
 import ru.cwcode.tkach.config.jackson.module.*;
 import ru.cwcode.tkach.config.jackson.yaml.YmlConfigMapper;
+import ru.cwcode.tkach.config.jackson.yaml.comment.DescriptionComments;
 import ru.cwcode.tkach.locale.ExtraMessage;
 import ru.cwcode.tkach.locale.Message;
 import ru.cwcode.tkach.locale.MessageArr;
@@ -37,7 +38,7 @@ public final class ConfigMappers {
 
   /** A YAML mapper with the library settings and the production YAML factory. */
   public static ObjectMapper yaml() {
-    return defaults(new ConfigObjectMapper(YmlConfigMapper.createYamlFactory()));
+    return defaults(new ConfigObjectMapper(YmlConfigMapper.createYamlFactory())).registerModule(DescriptionComments.module());
   }
 
   public static ObjectMapper defaults(ObjectMapper mapper) {
