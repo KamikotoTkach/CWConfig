@@ -10,6 +10,14 @@ public final class Plural {
   private Plural() {
   }
 
+  /** A fractional number takes the second form: «1,5 часа», «2.5 hours». */
+  public static String choose(Number number, List<String> forms) {
+    double value = number.doubleValue();
+    if (value == Math.rint(value) || Double.isInfinite(value)) return choose(number.longValue(), forms);
+    if (forms == null || forms.isEmpty()) return "";
+    return forms.get(Math.min(1, forms.size() - 1));
+  }
+
   public static String choose(long number, List<String> forms) {
     if (forms == null || forms.isEmpty()) return "";
     if (forms.size() == 1) return forms.get(0);

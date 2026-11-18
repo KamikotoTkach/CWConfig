@@ -91,6 +91,9 @@ public class MiniMessageWrapperOld implements MiniMessageWrapper {
   @Override
   public Component deserialize(String string, Placeholders placeholders) {
     if (string == null) return null;
+    if (Utils.needsLineProcessing(string, placeholders)) {
+      return Utils.joinLines(deserialize(Utils.splitLines(string), placeholders, false));
+    }
     
     placeholders = placeholders.copy();
     placeholders.getRaw().entrySet().removeIf(x -> x.getValue() instanceof Collection<?>);
@@ -101,6 +104,9 @@ public class MiniMessageWrapperOld implements MiniMessageWrapper {
   @Override
   public Component deserialize(String string, Placeholders placeholders, boolean disableItalic) {
     if (string == null) return null;
+    if (Utils.needsLineProcessing(string, placeholders)) {
+      return Utils.joinLines(deserialize(Utils.splitLines(string), placeholders, disableItalic));
+    }
     
     placeholders = placeholders.copy();
     placeholders.getRaw().entrySet().removeIf(x -> x.getValue() instanceof Collection<?>);

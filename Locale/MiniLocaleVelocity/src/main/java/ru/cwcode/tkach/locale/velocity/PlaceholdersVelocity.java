@@ -7,6 +7,7 @@ import ru.cwcode.cwutils.text.nanoid.NanoID;
 import ru.cwcode.tkach.locale.Message;
 import ru.cwcode.tkach.locale.Placeholders;
 import ru.cwcode.tkach.locale.placeholders.UnparsedString;
+import ru.cwcode.tkach.locale.velocity.placeholders.PlainNumber;
 import ru.cwcode.tkach.locale.platform.MiniLocale;
 
 import java.util.Arrays;
@@ -42,27 +43,33 @@ public class PlaceholdersVelocity implements Placeholders {
   
   @Override
   public Placeholders add(String key, double value) {
-    return add(key, String.valueOf(value));
+    return typed(key, new PlainNumber(value));
   }
 
   @Override
   public Placeholders add(String key, int value) {
-    return add(key, String.valueOf(value));
+    return typed(key, new PlainNumber(value));
   }
 
   @Override
   public Placeholders add(String key, float value) {
-    return add(key, String.valueOf(value));
+    return typed(key, new PlainNumber(value));
   }
 
   @Override
   public Placeholders add(String key, long value) {
-    return add(key, String.valueOf(value));
+    return typed(key, new PlainNumber(value));
   }
 
   @Override
   public Placeholders add(String key, boolean value) {
-    return add(key, String.valueOf(value));
+    return typed(key, value);
+  }
+
+  /** Kept typed so tag arguments work: {@code <n:'#,##0'>}, {@code <n:plural:…>}, {@code <flag:'да':'нет'>}. */
+  private Placeholders typed(String key, Object value) {
+    resolvers.put(key.toLowerCase(), value);
+    return this;
   }
 
   @Override

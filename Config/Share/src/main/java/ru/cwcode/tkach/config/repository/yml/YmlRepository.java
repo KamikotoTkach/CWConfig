@@ -7,6 +7,9 @@ import ru.cwcode.tkach.config.annotation.Reloadable;
 import ru.cwcode.tkach.config.jackson.yaml.YmlConfig;
 import ru.cwcode.tkach.config.repository.Repository;
 import ru.cwcode.tkach.config.repository.RepositoryEntry;
+import ru.cwcode.tkach.config.repository.index.GroupIndex;
+import ru.cwcode.tkach.config.repository.index.RepositoryIndex;
+import ru.cwcode.tkach.config.repository.index.UniqueIndex;
 
 import java.util.*;
 import java.util.function.Function;
@@ -16,9 +19,31 @@ import static ru.cwcode.tkach.config.server.ServerPlatform.l10n;
 public class YmlRepository<K, E extends RepositoryEntry<K>> extends YmlConfig implements Repository<K, E>, Reloadable {
   LinkedHashMap<K, E> entries = new LinkedHashMap<>();
   private transient List<K> duplicateKeys = new ArrayList<>(1);
+  private final transient Map<K, E> view = Collections.unmodifiableMap(entries);
+  private final transient List<RepositoryIndex<?, E, ?>> indexes = new ArrayList<>(1);
   
+  /** A read-only live view, not a copy. */
   public Map<K, E> map() {
-    return Map.copyOf(entries);
+    return view;
+  }
+  
+  /** Declare as a field initializer: {@code final transient UniqueIndex<String, Quest> byName = uniqueIndex(Quest::getName);} */
+  protected <I> UniqueIndex<I, E> uniqueIndex(Function<? super E, ? extends I> keyOf) {
+    return register(new UniqueIndex<>(this::list, keyOf));
+  }
+  
+  protected <I> GroupIndex<I, E> groupIndex(Function<? super E, ? extends I> keyOf) {
+    return register(new GroupIndex<>(this::list, keyOf));
+  }
+  
+  /** Call after changing an indexed field of an entry in place; the repository's own methods do it themselves. */
+  public void invalidateIndexes() {
+    indexes.forEach(RepositoryIndex::invalidate);
+  }
+  
+  private <T extends RepositoryIndex<?, E, ?>> T register(T index) {
+    indexes.add(index);
+    return index;
   }
   
   @Override
@@ -28,12 +53,16 @@ public class YmlRepository<K, E extends RepositoryEntry<K>> extends YmlConfig im
   
   @Override
   public boolean put(K key, E entry) {
-    return entries.put(key, entry) != null;
+    boolean replaced = entries.put(key, entry) != null;
+    invalidateIndexes();
+    return replaced;
   }
   
   @Override
   public boolean remove(K key) {
-    return entries.remove(key) != null;
+    boolean removed = entries.remove(key) != null;
+    if (removed) invalidateIndexes();
+    return removed;
   }
   
   @Override
@@ -48,7 +77,10 @@ public class YmlRepository<K, E extends RepositoryEntry<K>> extends YmlConfig im
   
   @Override
   public E computeIfAbsent(K key, Function<? super K, ? extends E> mappingFunction) {
-    return entries.computeIfAbsent(key, mappingFunction);
+    int size = entries.size();
+    E entry = entries.computeIfAbsent(key, mappingFunction);
+    if (entries.size() != size) invalidateIndexes();
+    return entry;
   }
   
   @Override
@@ -78,5 +110,6 @@ public class YmlRepository<K, E extends RepositoryEntry<K>> extends YmlConfig im
         duplicateKeys.add(entry.getKey());
       }
     }
+    invalidateIndexes();
   }
 }

@@ -1,6 +1,7 @@
 package ru.cwcode.tkach.locale;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import org.jetbrains.annotations.Nullable;
 import ru.cwcode.tkach.locale.placeholders.CustomPlaceholderType;
 import ru.cwcode.tkach.locale.placeholders.PlaceholderType;
@@ -35,6 +36,34 @@ public class Utils {
     }
 
     return result;
+  }
+
+  /**
+   * Chat text with line breaks gets the multiline treatment only when it uses it — a {@code <if:…>}
+   * marker or a collection placeholder — since a style does not carry across the split lines.
+   */
+  public static boolean needsLineProcessing(String text, Placeholders placeholders) {
+    if (text.indexOf('\n') < 0) return false;
+    if (CONDITION.matcher(text).find()) return true;
+
+    String lower = text.toLowerCase(Locale.ROOT);
+    for (Map.Entry<String, Object> entry : placeholders.getRaw().entrySet()) {
+      if (entry.getValue() instanceof Collection<?> && lower.contains("<" + entry.getKey().toLowerCase(Locale.ROOT))) return true;
+    }
+    return false;
+  }
+
+  public static List<String> splitLines(String text) {
+    return Arrays.asList(text.split("\r?\n", -1));
+  }
+
+  public static Component joinLines(List<Component> lines) {
+    TextComponent.Builder builder = Component.text();
+    for (int i = 0; i < lines.size(); i++) {
+      if (i > 0) builder.append(Component.newline());
+      builder.append(lines.get(i));
+    }
+    return builder.build();
   }
 
   public static List<String> applyConditions(List<String> lines, Map<String, Object> rawPlaceholders) {

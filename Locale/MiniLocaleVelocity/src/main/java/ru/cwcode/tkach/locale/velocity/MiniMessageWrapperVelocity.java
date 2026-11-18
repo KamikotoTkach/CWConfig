@@ -112,6 +112,9 @@ public class MiniMessageWrapperVelocity implements MiniMessageWrapper {
   @Override
   public Component deserialize(String string, Placeholders placeholders) {
     if (string == null) return null;
+    if (Utils.needsLineProcessing(string, placeholders)) {
+      return Utils.joinLines(deserialize(Utils.splitLines(string), placeholders, false));
+    }
     
 
     return mm.deserialize(replaceSection(string), (TagResolver[]) placeholders.getResolvers());
@@ -120,6 +123,9 @@ public class MiniMessageWrapperVelocity implements MiniMessageWrapper {
   @Override
   public Component deserialize(String string, Placeholders placeholders, boolean disableItalic) {
     if (string == null) return null;
+    if (Utils.needsLineProcessing(string, placeholders)) {
+      return Utils.joinLines(deserialize(Utils.splitLines(string), placeholders, disableItalic));
+    }
     
 
     Component deserialized = mm.deserialize(replaceSection(string), (TagResolver[]) placeholders.getResolvers());

@@ -68,7 +68,23 @@ public class Properties extends ReloadableYmlConfig {
 ## Репозитории
 
 Набор записей с ключом в одном файле — `YmlRepository<K, E>` с аннотацией `@Config`:
-`getOrNull`, `put`, `remove`, `list`, `keys`, `computeIfAbsent`, `map()`.
+`getOrNull`, `put`, `remove`, `list`, `keys`, `computeIfAbsent`, `map()` (живое представление только
+для чтения, не копия).
+
+Вторичные индексы объявляются полем и строятся при первом обращении; `put`, `remove` и загрузка их сбрасывают:
+
+```java
+final transient UniqueIndex<String, Quest> byName = uniqueIndex(Quest::getName); // byName.get("…")
+final transient GroupIndex<String, Quest> byGroup = groupIndex(Quest::getGroup); // byGroup.get("…") → List
+```
+
+Изменили индексируемое поле записи на месте — вызовите `invalidateIndexes()`.
+
+## Числа, флаги и строки в сообщениях
+
+`<n:'#,##0'>` — формат числа, `<n:plural:'игрок':'игрока':'игроков'>` — слово в нужной форме,
+`<flag:'да':'нет'>` — выбор по флагу. Текст с переносами строк в чате поддерживает `<if:…>` и разворот списков,
+как лор.
 
 ## Подтипы и модули Jackson
 
