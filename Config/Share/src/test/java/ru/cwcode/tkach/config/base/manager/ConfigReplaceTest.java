@@ -34,7 +34,7 @@ public class ConfigReplaceTest {
   }
 
   @Test
-  public void replacementReportsBothInstancesAfterOnLoad() throws IOException {
+  public void reloadKeepsInstalledInstanceAndNotifiesAfterOnLoad() throws IOException {
     ConfigManager<TestConfig> manager = manager();
     TestConfig first = new TestConfig();
     TestConfig second = new TestConfig();
@@ -46,11 +46,27 @@ public class ConfigReplaceTest {
 
     manager.updateConfig("Main", first);
     manager.updateConfig("Main", second);
-    manager.updateConfig("Main", second);
+    manager.updateConfig("Main", first);
 
     assertEquals(1, replaced.size());
     assertSame(first, replaced.get(0)[0]);
-    assertSame(second, replaced.get(0)[1]);
+    assertSame(first, replaced.get(0)[1]);
+    assertSame(first, manager.findConfig("Main").orElseThrow());
+  }
+
+  @Test
+  public void anotherClassReplacesTheObject() throws IOException {
+    ConfigManager<TestConfig> manager = manager();
+    TestConfig first = new TestConfig();
+    TestConfig other = new ConfigTestFixtures.ReadOnlyConfig();
+    List<TestConfig[]> replaced = new ArrayList<>();
+    manager.addReplaceListener((previous, current) -> replaced.add(new TestConfig[]{previous, current}));
+
+    manager.updateConfig("Main", first);
+    manager.updateConfig("Main", other);
+
+    assertSame(first, replaced.get(0)[0]);
+    assertSame(other, replaced.get(0)[1]);
     assertTrue(first.unloaded);
   }
 

@@ -20,6 +20,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static ru.cwcode.tkach.config.base.manager.ConfigTestFixtures.BROKEN;
 import static ru.cwcode.tkach.config.base.manager.ConfigTestFixtures.SAVED;
@@ -163,7 +164,8 @@ public class ConfigLoadStateTest {
     manager.updateConfig("Main", fromWebEditor);
     manager.saveAll(options -> options.silent(true));
 
-    assertTrue(manager.isReadOnly(fromWebEditor));
+    assertSame("the web editor's instance is copied into the installed one", config, manager.findConfig("Main").orElseThrow());
+    assertTrue(manager.isReadOnly(config));
     assertEquals("secret: " + RESOLVED_ENV, Files.readString(manager.getPath("Main")));
   }
 

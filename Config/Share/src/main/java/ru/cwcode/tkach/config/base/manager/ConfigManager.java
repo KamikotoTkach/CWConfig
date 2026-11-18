@@ -6,6 +6,7 @@ import ru.cwcode.tkach.config.Utils;
 import ru.cwcode.tkach.config.annotation.ReadOnly;
 import ru.cwcode.tkach.config.annotation.Reloadable;
 import ru.cwcode.tkach.config.base.Config;
+import ru.cwcode.tkach.config.base.ConfigInstances;
 import ru.cwcode.tkach.config.base.ConfigPersistOptions;
 import ru.cwcode.tkach.config.base.ConfigPlatform;
 import ru.cwcode.tkach.config.base.data.ConfigLoadState;
@@ -132,61 +133,87 @@ public abstract class ConfigManager<C extends Config<C>> {
       }
     }
 
-    ConfigMapper.MappingException finalError = error;
-    Path finalBackup = backup;
-    config.ifPresentOrElse(c -> {
-      install(name, c, status, finalError, finalBackup, environmentSubstituted);
-
-      if (!options.isSilent() && options.isLogProgress()) {
-        platform.info(l10n.get("config.manager.loaded", name));
-      }
-
-      if (status == ConfigLoadStatus.FALLBACK && canSave(c)) {
-        save(c, options);
-      }
-    }, () -> {
+    if (config.isEmpty()) {
       if (!options.isSilent()) {
         platform.info(l10n.get("config.manager.cantLoad", name));
       }
       platform.disable();
-    });
-    
-    return config.orElse(null);
+      return null;
+    }
+
+    V installed = install(name, config.get(), status, error, backup, environmentSubstituted);
+
+    if (!options.isSilent() && options.isLogProgress()) {
+      platform.info(l10n.get("config.manager.loaded", name));
+    }
+
+    if (status == ConfigLoadStatus.FALLBACK && canSave(installed)) {
+      save(installed, options);
+    }
+
+    return installed;
   }
-  
+
   /**
    * The single path that puts an instance under a name: first load, reload, web editor, fetch.
-   * Replacing an existing instance notifies {@link #addReplaceListener replace listeners}.
+   * Reloading an instance already installed under the name copies the new state into it (see
+   * {@link #install}); {@link #findConfig} then still returns the old object.
    */
   public <V extends C> void updateConfig(String name, V instance) {
     boolean environmentSubstituted = findLoadState(name).map(ConfigLoadState::environmentSubstituted).orElse(false);
     install(name, instance, ConfigLoadStatus.READ, null, null, environmentSubstituted);
   }
 
-  private void install(String name,
-                       C instance,
-                       ConfigLoadStatus status,
-                       ConfigMapper.MappingException error,
-                       Path backup,
-                       boolean environmentSubstituted) {
-    C previous = configs.put(name, instance);
+  /**
+   * A reload keeps the installed object: the fresh instance's fields are copied into it, so a config
+   * held by another plugin or captured anywhere stays current. A different class under the same name,
+   * or a class whose fields cannot be copied, is replaced as a new object instead. Either way
+   * {@link #addReplaceListener replace listeners} are notified — with the same object twice for an
+   * in-place reload.
+   */
+  @SuppressWarnings("unchecked")
+  private <V extends C> V install(String name,
+                                  V instance,
+                                  ConfigLoadStatus status,
+                                  ConfigMapper.MappingException error,
+                                  Path backup,
+                                  boolean environmentSubstituted) {
+    C previous = configs.get(name);
     if (previous != null) previous.onUnload();
 
-    instance.setName(name);
-    instance.setManager(this);
+    V installed = previous != null && previous != instance && reloadInPlace(instance, previous) ? (V) previous : instance;
+    configs.put(name, installed);
 
-    instance.onLoad();
+    installed.setName(name);
+    installed.setManager(this);
 
-    List<String> problems = validate(instance);
+    ConfigInstances.resetDerived(installed);
+    installed.onLoad();
+
+    List<String> problems = validate(installed);
     loadStates.put(name, new ConfigLoadState(name, status, error, backup, problems, environmentSubstituted, Instant.now()));
 
     if (previous != null && previous != instance) {
-      notifyReplaced(previous, instance);
+      notifyReplaced(previous, installed);
+    }
+    return installed;
+  }
+
+  private boolean reloadInPlace(C fresh, C previous) {
+    if (fresh.getClass() != previous.getClass()) return false;
+
+    try {
+      ConfigInstances.copyState(fresh, previous);
+      return true;
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      platform.warning("Cannot reload config " + previous.name() + " in place, replacing the object", e);
+      return false;
     }
   }
 
   private List<String> validate(C instance) {
     List<String> problems = new ArrayList<>();
+    ConfigInstances.computeEager(instance, problems);
     try {
       instance.validate(problems);
     } catch (Exception e) {

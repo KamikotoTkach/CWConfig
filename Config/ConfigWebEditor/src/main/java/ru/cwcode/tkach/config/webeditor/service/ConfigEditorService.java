@@ -75,10 +75,12 @@ public class ConfigEditorService {
       context.manager().platform().runSync(() -> {
         try {
           context.manager().updateConfig(name, newConfig);
+          // a reload copies newConfig into the installed object, which is what must be saved
+          YmlConfig installed = context.manager().findConfig(name).orElse(newConfig);
           for (BiConsumer<YmlConfig, YmlConfig> listener : reloadListeners) {
-            listener.accept(context.config(), newConfig);
+            listener.accept(context.config(), installed);
           }
-          newConfig.save();
+          installed.save();
           replaced.complete(null);
         } catch (Throwable t) {
           replaced.completeExceptionally(t);
