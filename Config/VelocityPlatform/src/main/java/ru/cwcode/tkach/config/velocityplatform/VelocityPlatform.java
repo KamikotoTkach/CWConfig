@@ -10,6 +10,7 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import org.slf4j.Logger;
 import ru.cwcode.cwutils.l10n.L10n;
 import ru.cwcode.cwutils.l10n.VelocityL10nPlatform;
+import ru.cwcode.tkach.config.locale.TimeFormatConfig;
 import ru.cwcode.tkach.config.server.ServerPlatform;
 import ru.cwcode.tkach.locale.platform.MiniLocale;
 import ru.cwcode.tkach.locale.velocity.MiniLocaleVelocity;
@@ -45,5 +46,6 @@ public class VelocityPlatform {
                                                                   .orElseThrow()
                                                                   .toFile()));
     MiniLocale.setInstance(new MiniLocaleVelocity(proxyServer));
+    TimeFormatConfig.load(new VelocityPluginConfigPlatform(this, proxyServer, logger, dataDirectory));
   }
 }

@@ -7,6 +7,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.title.Title;
+import ru.cwcode.tkach.locale.time.TimeFormatter;
 import ru.cwcode.tkach.locale.Message;
 import ru.cwcode.tkach.locale.Placeholders;
 import ru.cwcode.tkach.locale.messageDirection.MessageDirection;
@@ -33,6 +34,7 @@ public class MiniLocaleVelocity extends MiniLocale {
     placeholderTypesRegistry.registerType(new ComponentLikePlaceholderType());
     placeholderTypesRegistry.registerType(new BooleanPlaceholderType());
     placeholderTypesRegistry.registerType(new DatePlaceholderType());
+    TimeFormatter.valueClasses().forEach(valueClass -> placeholderTypesRegistry.registerType(new TimePlaceholderType(valueClass)));
     placeholderTypesRegistry.registerType(new NumberPlaceholderType());
     placeholderTypesRegistry.registerType(new UnparsedStringPlaceholderType());
     placeholderTypesRegistry.registerType(new TagResolverPlaceholderType());

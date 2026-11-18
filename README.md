@@ -58,6 +58,13 @@ public class Properties extends ReloadableYmlConfig {
 создания отсутствующего. Конфиг, в файле которого есть `${ПЕРЕМЕННАЯ}` окружения, считается только для
 чтения автоматически — чтобы секреты не попали в файл.
 
+## Длительности
+
+Поле `TimeSpan` читает `30s`, `5m`, `2h`, `1d`, `10t`, `500ms` и сочетания (`1h 30m`); голое число — секунды.
+`.ticks()`, `.millis()`, `.seconds()`, `.toDuration()`; в файл пишется исходный текст. В сообщениях
+`TimeSpan`, `Duration` и `Instant` выводятся тегами `<left>`, `<left:long>`, `<left:short>`, `<when>`,
+`<when:'dd.MM'>`; названия единиц — `plugins/CWConfig/TimeFormat.yml`.
+
 ## Репозитории
 
 Набор записей с ключом в одном файле — `YmlRepository<K, E>` с аннотацией `@Config`:

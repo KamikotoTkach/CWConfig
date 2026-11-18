@@ -5,6 +5,7 @@ import ru.cwcode.cwutils.l10n.L10n;
 import ru.cwcode.cwutils.l10n.PaperL10nPlatform;
 import ru.cwcode.cwutils.server.PaperServerUtils;
 import ru.cwcode.cwutils.server.ServerUtils;
+import ru.cwcode.tkach.config.locale.TimeFormatConfig;
 import ru.cwcode.tkach.config.server.ServerPlatform;
 import ru.cwcode.tkach.locale.paper.modern.MiniLocaleNew;
 import ru.cwcode.tkach.locale.paper.old.MiniLocaleOld;
@@ -20,5 +21,10 @@ public final class PaperPlatform extends JavaPlugin {
     } else {
       MiniLocale.setInstance(new MiniLocaleOld());
     }
+  }
+
+  @Override
+  public void onEnable() {
+    TimeFormatConfig.load(new PaperPluginConfigPlatform(this));
   }
 }

@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import ru.cwcode.tkach.config.data.range.DoubleRange;
 import ru.cwcode.tkach.config.data.range.IntRange;
+import ru.cwcode.tkach.config.data.time.TimeSpan;
 import ru.cwcode.tkach.config.jackson.module.*;
 import ru.cwcode.tkach.config.jackson.yaml.YmlConfigMapper;
 import ru.cwcode.tkach.locale.ExtraMessage;
@@ -73,6 +74,9 @@ public final class ConfigMappers {
 
     module.addDeserializer(Character.class, DigitCharacterDeserializer.WRAPPER);
     module.addDeserializer(Character.TYPE, DigitCharacterDeserializer.PRIMITIVE);
+
+    module.addDeserializer(TimeSpan.class, new TimeSpanDeserializer());
+    module.addSerializer(TimeSpan.class, new TimeSpanSerializer());
 
     module.addKeySerializer(IntRange.class, new IntRangeKeySerializer());
     module.addKeyDeserializer(IntRange.class, new IntRangeKeyDeserializer());

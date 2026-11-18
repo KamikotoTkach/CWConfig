@@ -8,6 +8,7 @@ import net.kyori.adventure.text.serializer.plain.PlainComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import ru.cwcode.tkach.locale.time.TimeFormatter;
 import ru.cwcode.tkach.locale.Message;
 import ru.cwcode.tkach.locale.Placeholders;
 import ru.cwcode.tkach.locale.messageDirection.MessageDirection;
@@ -34,6 +35,7 @@ public class MiniLocaleOld extends MiniLocale {
     placeholderTypesRegistry.registerType(new ComponentPlaceholderType());
     placeholderTypesRegistry.registerType(new BooleanPlaceholderType());
     placeholderTypesRegistry.registerType(new DatePlaceholderType());
+    TimeFormatter.valueClasses().forEach(valueClass -> placeholderTypesRegistry.registerType(new TimePlaceholderType(valueClass)));
     placeholderTypesRegistry.registerType(new NumberPlaceholderType());
     placeholderTypesRegistry.registerType(new UnparsedStringPlaceholderType());
     placeholderTypesRegistry.registerType(new PlayerPlaceholderType());
