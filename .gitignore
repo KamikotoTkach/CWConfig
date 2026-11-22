@@ -126,3 +126,6 @@ replay_pid*
 .classpath
 .project
 logs/
+
+# Eclipse MAT heap-analysis workspace
+workspace/
