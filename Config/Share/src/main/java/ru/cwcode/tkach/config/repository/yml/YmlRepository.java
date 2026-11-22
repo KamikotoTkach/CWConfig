@@ -8,6 +8,7 @@ import ru.cwcode.tkach.config.jackson.yaml.YmlConfig;
 import ru.cwcode.tkach.config.repository.Repository;
 import ru.cwcode.tkach.config.repository.RepositoryEntry;
 import ru.cwcode.tkach.config.repository.index.GroupIndex;
+import ru.cwcode.tkach.config.repository.index.IndexDuplicate;
 import ru.cwcode.tkach.config.repository.index.RepositoryIndex;
 import ru.cwcode.tkach.config.repository.index.UniqueIndex;
 
@@ -29,7 +30,12 @@ public class YmlRepository<K, E extends RepositoryEntry<K>> extends YmlConfig im
   
   /** Declare as a field initializer: {@code final transient UniqueIndex<String, Quest> byName = uniqueIndex(Quest::getName);} */
   protected <I> UniqueIndex<I, E> uniqueIndex(Function<? super E, ? extends I> keyOf) {
-    return register(new UniqueIndex<>(this::list, keyOf));
+    return register(new UniqueIndex<>(this::list, keyOf, null, this::warnDuplicateIndexKeys));
+  }
+
+  private void warnDuplicateIndexKeys(List<? extends IndexDuplicate<?>> duplicates) {
+    if (manager == null) return;
+    manager.platform().warning(IndexDuplicate.warning("repository.index.duplicate", name(), duplicates));
   }
   
   protected <I> GroupIndex<I, E> groupIndex(Function<? super E, ? extends I> keyOf) {

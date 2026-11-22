@@ -239,6 +239,17 @@ public abstract class ConfigManager<C extends Config<C>> {
     return Optional.ofNullable(loadStates.get(name));
   }
 
+  /** Adds a remark to the current load state of {@code name}; it lasts until the config is loaded again. */
+  public void addLoadProblem(String name, String problem) {
+    loadStates.computeIfPresent(name, (key, state) -> {
+      if (state.problems().contains(problem)) return state;
+      List<String> problems = new ArrayList<>(state.problems());
+      problems.add(problem);
+      return new ConfigLoadState(state.name(), state.status(), state.error(), state.backup(), problems,
+                                 state.environmentSubstituted(), state.loadedAt());
+    });
+  }
+
   /** Load states of every config of this manager, for health checks. */
   public Collection<ConfigLoadState> getLoadStates() {
     return Collections.unmodifiableCollection(loadStates.values());

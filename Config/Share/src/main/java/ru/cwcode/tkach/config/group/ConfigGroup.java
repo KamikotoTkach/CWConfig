@@ -4,6 +4,7 @@ import ru.cwcode.tkach.config.base.Config;
 import ru.cwcode.tkach.config.base.ConfigPersistOptions;
 import ru.cwcode.tkach.config.base.manager.ConfigManager;
 import ru.cwcode.tkach.config.repository.index.GroupIndex;
+import ru.cwcode.tkach.config.repository.index.IndexDuplicate;
 import ru.cwcode.tkach.config.repository.index.RepositoryIndex;
 import ru.cwcode.tkach.config.repository.index.UniqueIndex;
 
@@ -39,6 +40,7 @@ public class ConfigGroup<V extends Config<?>> {
   private final Map<String, V> members = Collections.synchronizedMap(new LinkedHashMap<>());
   private final Collection<V> membersView = Collections.unmodifiableCollection(members.values());
   private final List<RepositoryIndex<?, V, ?>> indexes = new CopyOnWriteArrayList<>();
+  private final List<UniqueIndex<?, V>> uniqueIndexes = new CopyOnWriteArrayList<>();
   private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
   private volatile boolean reloadingGroup;
 
@@ -56,8 +58,9 @@ public class ConfigGroup<V extends Config<?>> {
   }
 
   public <I> UniqueIndex<I, V> uniqueIndex(Function<? super V, ? extends I> keyOf) {
-    UniqueIndex<I, V> index = new UniqueIndex<>(this::all, keyOf);
+    UniqueIndex<I, V> index = new UniqueIndex<>(this::all, keyOf, Config::name, this::reportDuplicateIndexKeys);
     indexes.add(index);
+    uniqueIndexes.add(index);
     return index;
   }
 
@@ -167,8 +170,18 @@ public class ConfigGroup<V extends Config<?>> {
     return config;
   }
 
+  private void reportDuplicateIndexKeys(List<? extends IndexDuplicate<?>> duplicates) {
+    manager.platform().warning(IndexDuplicate.warning("config.group.index.duplicate", directory, duplicates));
+    for (IndexDuplicate<?> duplicate : duplicates) {
+      manager.addLoadProblem(duplicate.ignored(), "Index key '" + duplicate.key() + "' is already taken by " + duplicate.kept()
+                                                  + ", this file is ignored by the index");
+    }
+  }
+
   private void changed() {
     indexes.forEach(RepositoryIndex::invalidate);
+    // build unique indexes now, so a duplicate key is reported on every reload and not on a later lookup
+    uniqueIndexes.forEach(UniqueIndex::duplicates);
     for (Runnable listener : listeners) {
       try {
         listener.run();

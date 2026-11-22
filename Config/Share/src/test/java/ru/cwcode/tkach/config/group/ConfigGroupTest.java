@@ -7,6 +7,7 @@ import org.junit.rules.TemporaryFolder;
 import ru.cwcode.tkach.config.base.ConfigPlatform;
 import ru.cwcode.tkach.config.jackson.yaml.YmlConfig;
 import ru.cwcode.tkach.config.jackson.yaml.YmlConfigManager;
+import ru.cwcode.tkach.config.repository.index.IndexDuplicate;
 import ru.cwcode.tkach.config.repository.index.UniqueIndex;
 
 import java.io.File;
@@ -102,6 +103,52 @@ public class ConfigGroupTest {
     assertEquals(Set.of("late"), group.keys());
     assertEquals("loot" + SEP + "preset-late", loaded.name());
     assertEquals(2, reloads.get());
+  }
+
+  @Test
+  public void duplicateIndexKeyKeepsTheFirstFileAndMarksTheIgnoredOne() throws IOException {
+    YmlConfigManager manager = manager();
+    write(manager, "quests/a", "id: same\n");
+    write(manager, "quests/b", "id: same\n");
+    write(manager, "quests/c", "id: other\n");
+    ConfigGroup<Preset> group = manager.group("quests", Preset.class);
+    UniqueIndex<String, Preset> byId = group.uniqueIndex(preset -> preset.id);
+
+    assertSame(group.get("a").orElseThrow(), byId.getOrNull("same"));
+    group.reload();
+
+    List<IndexDuplicate<String>> duplicates = byId.duplicates();
+    assertEquals(1, duplicates.size());
+    assertEquals(new IndexDuplicate<>("same", "quests" + SEP + "a", "quests" + SEP + "b"), duplicates.get(0));
+    assertTrue(manager.findLoadState("quests" + SEP + "b").orElseThrow().hasProblems());
+    assertTrue(manager.findLoadState("quests" + SEP + "a").orElseThrow().isHealthy());
+
+    // reloading again must not pile the same remark up
+    group.reload();
+    assertEquals(1, manager.findLoadState("quests" + SEP + "b").orElseThrow().problems().size());
+  }
+
+  @Test
+  public void everyBuildThatMeetsADuplicateReportsOnce() throws IOException {
+    List<Integer> reports = new java.util.ArrayList<>();
+    List<Preset> presets = new java.util.ArrayList<>();
+    for (String id : List.of("x", "y", "x", "x")) {
+      Preset preset = new Preset();
+      preset.id = id;
+      presets.add(preset);
+    }
+    UniqueIndex<String, Preset> index = new UniqueIndex<>(() -> presets, preset -> preset.id, null,
+                                                          found -> reports.add(found.size()));
+
+    assertEquals(List.of("x", "y"), List.copyOf(index.keys()));
+    assertEquals(List.of(new IndexDuplicate<>("x", "entry #1", "entry #3"), new IndexDuplicate<>("x", "entry #1", "entry #4")),
+                 index.duplicates());
+    index.contains("x");
+    assertEquals(List.of(2), reports);
+
+    index.invalidate();
+    index.contains("x");
+    assertEquals(List.of(2, 2), reports);
   }
 
   private YmlConfigManager manager() throws IOException {
