@@ -32,11 +32,27 @@ public class CommentingYamlGenerator extends YAMLGenerator {
   }
 
   /**
+   * While on, arrays and objects that start are written in one line: {@code [1, 2]}, {@code {a: 1}}.
+   * Turn it on and off at the same nesting level; key comments are skipped in between.
+   *
+   * @return the previous mode, to restore afterwards
+   */
+  public boolean setInline(boolean inline) {
+    boolean previous = isInline();
+    _outputOptions.setDefaultFlowStyle(inline ? DumperOptions.FlowStyle.FLOW : DumperOptions.FlowStyle.BLOCK);
+    return previous;
+  }
+
+  private boolean isInline() {
+    return _outputOptions.getDefaultFlowStyle() == DumperOptions.FlowStyle.FLOW;
+  }
+
+  /**
    * Writes {@code lines} as comments before the key that is written next. Skipped inside every
    * list element and map value but the first, so a collection of objects carries it once.
    */
   public void writeKeyComment(String[] lines) throws IOException {
-    if (!isFirstOccurrence()) return;
+    if (isInline() || !isFirstOccurrence()) return;
 
     for (String line : lines) {
       for (String part : line.split("\n", -1)) {
